@@ -29,83 +29,121 @@ export default function GasStation() {
 
   return (
     <group position={[GAS_STATION_POSITION.x, 0, GAS_STATION_POSITION.z]}>
-      {/* Ground pad */}
-      <mesh position={[0, 0.02, 0]} receiveShadow>
-        <boxGeometry args={[10, 0.05, 10]} />
-        <meshLambertMaterial color="#E8ECEB" />
+      {/* Ground pad - white, slightly raised */}
+      <mesh position={[0, 0.05, 0]} receiveShadow>
+        <boxGeometry args={[10, 0.1, 10]} />
+        <meshLambertMaterial color="#F0F1EF" />
       </mesh>
 
-      {/* Canopy / roof */}
-      <mesh position={[0, 3.5, 0]} castShadow>
-        <boxGeometry args={[9, 0.3, 7]} />
-        <meshLambertMaterial color="#A9D9EE" />
+      {/* Canopy - flat white with thin edge trim */}
+      <mesh position={[0, 3.5, -0.5]} castShadow>
+        <boxGeometry args={[9, 0.25, 7]} />
+        <meshLambertMaterial color="#F4F5F3" />
       </mesh>
-      {/* Canopy supports */}
-      {[[-3.5, -2.5], [-3.5, 2.5], [3.5, -2.5], [3.5, 2.5]].map(([x, z], i) => (
-        <mesh key={i} position={[x, 1.75, z]} castShadow>
-          <cylinderGeometry args={[0.15, 0.15, 3.5, 6]} />
-          <meshLambertMaterial color="#B0B8B4" />
+      {/* Canopy edge trims */}
+      {[
+        { pos: [0, 3.5, -3.9], args: [9, 0.3, 0.2] },
+        { pos: [0, 3.5, 2.9], args: [9, 0.3, 0.2] },
+        { pos: [-4.4, 3.5, -0.5], args: [0.2, 0.3, 7] },
+        { pos: [4.4, 3.5, -0.5], args: [0.2, 0.3, 7] },
+      ].map((trim, i) => (
+        <mesh key={`trim-${i}`} position={trim.pos as [number, number, number]}>
+          <boxGeometry args={trim.args as [number, number, number]} />
+          <meshLambertMaterial color="#DDE2E0" />
+        </mesh>
+      ))}
+      {/* 4 slim white pillars */}
+      {[[-3.5, -3], [-3.5, 2], [3.5, -3], [3.5, 2]].map(([x, z], i) => (
+        <mesh key={`pillar-${i}`} position={[x, 1.75, z]} castShadow>
+          <cylinderGeometry args={[0.12, 0.12, 3.5, 8]} />
+          <meshLambertMaterial color="#F4F5F3" />
         </mesh>
       ))}
 
-      {/* Main building */}
-      <mesh position={[0, 1.25, 3]} castShadow receiveShadow>
-        <boxGeometry args={[6, 2.5, 3]} />
-        <meshLambertMaterial color="#F7F8F7" />
+      {/* Building behind canopy - white */}
+      <mesh position={[0, 1.4, 4]} castShadow receiveShadow>
+        <boxGeometry args={[6, 2.8, 2.5]} />
+        <meshLambertMaterial color="#F4F5F3" />
       </mesh>
-      {/* Building roof */}
-      <mesh position={[0, 2.65, 3]}>
-        <boxGeometry args={[6.2, 0.3, 3.2]} />
-        <meshLambertMaterial color="#A8DCC7" />
+      {/* Building roof trim */}
+      <mesh position={[0, 2.85, 4]}>
+        <boxGeometry args={[6.2, 0.15, 2.7]} />
+        <meshLambertMaterial color="#DDE2E0" />
       </mesh>
-      {/* Sign */}
-      <mesh position={[0, 3.1, 1.6]}>
-        <boxGeometry args={[3.5, 0.8, 0.1]} />
-        <meshLambertMaterial color="#FFE58A" />
+      {/* Cyan glass door */}
+      <mesh position={[0, 0.9, 5.25]}>
+        <boxGeometry args={[1.2, 1.8, 0.1]} />
+        <meshLambertMaterial color="#B9D6D9" />
       </mesh>
+      {/* Coral accent sign on building */}
+      <mesh position={[0, 2.4, 5.3]}>
+        <boxGeometry args={[3.2, 0.7, 0.12]} />
+        <meshLambertMaterial color="#E88C87" />
+      </mesh>
+
+      {/* Roadside sign: white panel with coral text area */}
+      <group position={[-4.2, 0, 4.5]}>
+        <mesh position={[0, 1.2, 0]} castShadow>
+          <boxGeometry args={[0.15, 2.4, 0.15]} />
+          <meshLambertMaterial color="#F4F5F3" />
+        </mesh>
+        <mesh position={[0, 2.9, 0]} castShadow>
+          <boxGeometry args={[1.8, 1.2, 0.15]} />
+          <meshLambertMaterial color="#F4F5F3" />
+        </mesh>
+        <mesh position={[0, 2.9, 0.1]}>
+          <boxGeometry args={[1.5, 0.7, 0.05]} />
+          <meshLambertMaterial color="#E88C87" />
+        </mesh>
+      </group>
 
       {/* Fuel pumps */}
       {[-2, 2].map((x, i) => (
-        <group key={i} position={[x, 0, -1]}>
-          {/* Pump body */}
+        <group key={`pump-${i}`} position={[x, 0, -1]}>
+          {/* Pump body - white */}
           <mesh position={[0, 0.75, 0]} castShadow>
             <boxGeometry args={[0.7, 1.5, 0.5]} />
-            <meshLambertMaterial color={i === 0 ? '#F28D82' : '#A8DCC7'} />
+            <meshLambertMaterial color="#F4F5F3" />
           </mesh>
-          {/* Pump top */}
+          {/* Blue accent stripe */}
+          <mesh position={[0, 1.15, 0.26]}>
+            <boxGeometry args={[0.72, 0.18, 0.02]} />
+            <meshLambertMaterial color="#85B8D1" />
+          </mesh>
+          {/* Pump top cap */}
           <mesh position={[0, 1.6, 0]}>
-            <boxGeometry args={[0.75, 0.3, 0.55]} />
-            <meshLambertMaterial color="#DCE2E1" />
+            <boxGeometry args={[0.75, 0.25, 0.55]} />
+            <meshLambertMaterial color="#DDE2E0" />
           </mesh>
-          {/* Hose */}
-          <mesh position={[0.4, 0.9, 0]} rotation={[0, 0, 0.5]}>
-            <cylinderGeometry args={[0.04, 0.04, 0.8, 5]} />
-            <meshLambertMaterial color="#29333A" />
-          </mesh>
-          {/* Fuel indicator */}
-          <mesh position={[0, 0.6, 0.26]}>
+          {/* Screen area - cyan, mint glow when refueling */}
+          <mesh position={[0, 0.7, 0.26]}>
             <boxGeometry args={[0.4, 0.5, 0.05]} />
             <meshLambertMaterial
-              color={isRefueling ? '#A8DCC7' : '#DCE2E1'}
-              emissive={isRefueling ? '#A8DCC7' : '#000'}
-              emissiveIntensity={isRefueling ? 0.4 : 0}
+              color={isRefueling ? '#A8CDBB' : '#B9D6D9'}
+              emissive={isRefueling ? '#A8CDBB' : '#000'}
+              emissiveIntensity={isRefueling ? 0.45 : 0}
             />
+          </mesh>
+          {/* Hose - dark gray */}
+          <mesh position={[0.4, 0.9, 0]} rotation={[0, 0, 0.5]}>
+            <cylinderGeometry args={[0.04, 0.04, 0.8, 6]} />
+            <meshLambertMaterial color="#48545A" />
           </mesh>
         </group>
       ))}
 
       {/* Glow ring when approaching */}
       {isApproaching && (
-        <mesh ref={glowRef} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh ref={glowRef} position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[4.5, 5.5, 32]} />
-          <meshBasicMaterial color="#FFE58A" transparent opacity={0.4} side={THREE.DoubleSide} />
+          <meshBasicMaterial color="#F6D982" transparent opacity={0.4} side={THREE.DoubleSide} />
         </mesh>
       )}
 
       {/* Floating fuel icon */}
       <mesh ref={markerRef} position={[0, 6, 0]}>
         <octahedronGeometry args={[0.5, 0]} />
-        <meshLambertMaterial color="#FFE58A" />
+        <meshLambertMaterial color="#F6D982" />
       </mesh>
 
       {/* HTML label - only visible when approaching */}

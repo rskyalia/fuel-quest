@@ -2,10 +2,10 @@ import React, { useEffect, useRef } from 'react'
 import { useGameStore } from '../../store/gameStore'
 
 export default function BreakdownModal() {
-  const gameState = useGameStore((s) => s.gameState)
+  const gameState       = useGameStore((s) => s.gameState)
   const breakdownReason = useGameStore((s) => s.breakdownReason)
-  const retryQuiz = useGameStore((s) => s.retryQuiz)
-  const shakeRef = useRef<HTMLDivElement>(null)
+  const retryQuiz       = useGameStore((s) => s.retryQuiz)
+  const shakeRef        = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (gameState !== 'BREAKDOWN') return
@@ -22,73 +22,87 @@ export default function BreakdownModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop"
-      style={{ background: 'rgba(41,51,58,0.65)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ background: 'rgba(72,84,90,0.6)', backdropFilter: 'blur(6px)' }}
     >
-      <div className="animate-scaleIn w-full max-w-sm mx-4">
-        <div className="bg-white rounded-3xl shadow-2xl overflow-hidden" ref={shakeRef}>
+      <div className="animate-scaleIn w-full max-w-sm mx-4" ref={shakeRef}>
+        <div
+          className="rounded-3xl shadow-2xl overflow-hidden"
+          style={{ background: 'rgba(255,255,255,0.97)', border: '1px solid rgba(221,226,224,0.6)' }}
+        >
 
           {/* Header */}
           <div
-            className="px-6 pt-8 pb-4 text-center"
+            className="px-6 pt-8 pb-5 text-center"
             style={{
               background: outOfFuel
-                ? 'linear-gradient(135deg, #FFE58A, #FFC94A)'
-                : 'linear-gradient(135deg, #F28D82, #FFAA99)',
+                ? 'linear-gradient(135deg, rgba(246,217,130,0.3), rgba(246,217,130,0.1))'
+                : 'linear-gradient(135deg, rgba(232,140,135,0.3), rgba(232,140,135,0.1))',
+              borderBottom: `1px solid ${outOfFuel ? 'rgba(246,217,130,0.4)' : 'rgba(232,140,135,0.3)'}`,
             }}
           >
-            <div className="relative inline-block mb-3">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="absolute -top-6 left-0 w-3 h-3 rounded-full bg-gray-400 opacity-70"
-                  style={{ animation: `smoke 1.5s ease-out ${i * 0.3}s infinite`, left: `${i * 10}px` }}
-                />
-              ))}
-              <div className="text-7xl" style={{ animation: 'shake 0.6s ease-in-out 2' }}>
+            {/* Animated car + smoke */}
+            <div className="relative inline-block mb-4">
+              <div className="flex justify-center gap-1 absolute -top-5 left-1/2 -translate-x-1/2">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{
+                      background: '#9AABAF',
+                      animation: `smoke 1.6s ease-out ${i * 0.35}s infinite`,
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="text-6xl" style={{ filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.12))' }}>
                 {outOfFuel ? '🛢️' : '🚗'}
               </div>
-              <div className="absolute -top-2 left-1/2 -translate-x-1/2 text-2xl animate-bounce-slow">
-                💨
-              </div>
             </div>
-            <h2 className="text-2xl font-black text-white drop-shadow">
+
+            <h2 className="text-2xl font-black" style={{ color: '#48545A' }}>
               {outOfFuel ? 'Oops! Bensin Habis!' : 'Oops! Mobil Mogok!'}
             </h2>
+            <p className="text-sm mt-1 font-semibold" style={{ color: '#7A9099' }}>
+              {outOfFuel ? '🛢️ Tangki bensin kosong!' : '💨 Mesin berhenti mendadak!'}
+            </p>
           </div>
 
           {/* Body */}
           <div className="px-6 py-5 text-center">
-            <div className="text-4xl mb-3">{outOfFuel ? '😅' : '💪'}</div>
-            <p className="font-bold text-base mb-2" style={{ color: '#29333A' }}>
+            <div className="text-3xl mb-3">{outOfFuel ? '😅' : '💪'}</div>
+            <p className="font-bold text-base mb-2" style={{ color: '#48545A' }}>
               {outOfFuel
-                ? 'Bensinmob habis di tengah jalan.'
-                : 'Ups, jawabanmu belum tepat.'}
+                ? 'Bensin habis di tengah jalan!'
+                : 'Jawabanmu belum tepat.'}
             </p>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm" style={{ color: '#7A9099' }}>
               {outOfFuel
-                ? 'Jawab satu soal di SPBU terdekat untuk mendapatkan bensin gratis. Kamu pasti bisa!'
-                : 'Coba lagi agar mobil bisa melanjutkan perjalanan! Kamu pasti bisa!'}
+                ? 'Jawab satu soal di SPBU untuk mendapat bensin gratis. Kamu pasti bisa!'
+                : 'Coba lagi agar mobil bisa melanjutkan perjalanan. Kamu pasti bisa! 💪'}
             </p>
 
-            <div className="flex justify-center gap-2 my-4 text-2xl opacity-40">
-              <span style={{ animation: 'smoke 2s ease-out 0s infinite' }}>💨</span>
-              <span style={{ animation: 'smoke 2s ease-out 0.4s infinite' }}>💨</span>
-              <span style={{ animation: 'smoke 2s ease-out 0.8s infinite' }}>💨</span>
+            {/* Smoke visual */}
+            <div className="flex justify-center gap-2 my-4 opacity-30">
+              {[0, 0.4, 0.8].map((d) => (
+                <span key={d} className="text-xl" style={{ animation: `smoke 2.2s ease-out ${d}s infinite` }}>
+                  💨
+                </span>
+              ))}
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="px-6 pb-6 space-y-3">
+          {/* Action */}
+          <div className="px-6 pb-6 space-y-2.5">
             <button
               onClick={retryQuiz}
-              className="w-full py-4 rounded-2xl font-black text-xl text-white shadow-lg transition-all active:scale-95 hover:-translate-y-0.5 animate-pulse-glow"
-              style={{ background: 'linear-gradient(135deg, #F28D82, #E05A4A)' }}
+              className="w-full py-4 rounded-2xl font-black text-xl text-white shadow-lg transition-all active:scale-95 hover:-translate-y-0.5"
+              style={{ background: 'linear-gradient(135deg, #E88C87, #CF6B66)' }}
             >
               🔄 {outOfFuel ? 'Isi Bensin' : 'Coba Lagi'}
             </button>
-            <p className="text-xs text-center text-gray-400">
-              Semua progres dan hadiahmu tetap aman. Semangat ya! 🌟
+            <p className="text-xs text-center font-semibold" style={{ color: '#7A9099' }}>
+              Semua progres dan hadiahmu tetap aman. Semangat! 🌟
             </p>
           </div>
         </div>

@@ -4,24 +4,19 @@ import { DESTINATIONS } from '../../data/missions'
 import { sfx } from '../../systems/audio'
 
 export default function MissionComplete() {
-  const gameState = useGameStore((s) => s.gameState)
-  const missions = useGameStore((s) => s.missions)
+  const gameState    = useGameStore((s) => s.gameState)
+  const missions     = useGameStore((s) => s.missions)
   const setGameState = useGameStore((s) => s.setGameState)
-  const addXP = useGameStore((s) => s.addXP)
-  const addCoins = useGameStore((s) => s.addCoins)
-  const progress = useGameStore((s) => s.progress)
+  const addXP        = useGameStore((s) => s.addXP)
+  const addCoins     = useGameStore((s) => s.addCoins)
+  const progress     = useGameStore((s) => s.progress)
 
-  const [rewarded, setRewarded] = useState(false)
-  const [showStars, setShowStars] = useState(false)
+  const [rewarded,   setRewarded]   = useState(false)
+  const [showStars,  setShowStars]  = useState(false)
 
-  // Find the last completed mission
   const lastCompleted = missions.slice().reverse().find((m) => m.completed)
-  const destination = lastCompleted
-    ? DESTINATIONS.find((d) => d.id === lastCompleted.destinationId)
-    : null
-
-  const allDone = missions.every((m) => m.completed)
-  const hasNext = missions.some((m) => !m.completed)
+  const destination   = lastCompleted ? DESTINATIONS.find((d) => d.id === lastCompleted.destinationId) : null
+  const allDone       = missions.every((m) => m.completed)
 
   useEffect(() => {
     if (gameState === 'MISSION_COMPLETE' && destination && !rewarded) {
@@ -29,45 +24,61 @@ export default function MissionComplete() {
       addXP(destination.xpReward)
       addCoins(destination.coinReward)
       sfx.arrive()
-      setTimeout(() => setShowStars(true), 500)
+      setTimeout(() => setShowStars(true), 400)
     }
   }, [gameState])
 
   if (gameState !== 'MISSION_COMPLETE') return null
 
   const handleContinue = () => {
+    sfx.click()
     setRewarded(false)
     setShowStars(false)
     setGameState('PLAYING')
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop"
-      style={{ background: 'rgba(41,51,58,0.65)' }}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ background: 'rgba(72,84,90,0.55)', backdropFilter: 'blur(6px)' }}
+    >
       <div className="animate-scaleIn w-full max-w-sm mx-4">
-        <div className="bg-white rounded-3xl shadow-2xl overflow-hidden">
+        <div
+          className="rounded-3xl shadow-2xl overflow-hidden"
+          style={{ background: 'rgba(255,255,255,0.97)', border: '1px solid rgba(221,226,224,0.6)' }}
+        >
+
           {/* Header */}
-          <div className="px-6 pt-8 pb-5 text-center"
-            style={{ background: 'linear-gradient(135deg, #FFE58A, #FFD000)' }}>
+          <div
+            className="px-6 pt-8 pb-5 text-center"
+            style={{
+              background: 'linear-gradient(135deg, rgba(246,217,130,0.25), rgba(246,217,130,0.08))',
+              borderBottom: '1px solid rgba(246,217,130,0.3)',
+            }}
+          >
             {/* Stars */}
-            <div className="flex justify-center gap-3 mb-3">
+            <div className="flex justify-center gap-3 mb-4 h-10">
               {[0, 1, 2].map((i) => (
                 <span
                   key={i}
-                  className="text-4xl"
+                  className="text-3xl"
                   style={{
+                    display: 'inline-block',
                     animation: showStars ? `starSpin 0.6s ease-out ${i * 0.2}s forwards` : 'none',
                     opacity: showStars ? 1 : 0,
                     transform: 'scale(0)',
-                  }}>
+                  }}
+                >
                   ⭐
                 </span>
               ))}
             </div>
             <div className="text-5xl mb-3">🎉</div>
-            <h2 className="text-2xl font-black" style={{ color: '#29333A' }}>Misi Selesai!</h2>
+            <h2 className="text-2xl font-black" style={{ color: '#48545A' }}>
+              {allDone ? 'Semua Misi Selesai!' : 'Misi Selesai!'}
+            </h2>
             {destination && (
-              <p className="text-sm font-bold mt-1 text-gray-600">
+              <p className="text-sm font-semibold mt-1" style={{ color: '#7A9099' }}>
                 Kamu telah tiba di {destination.name}!
               </p>
             )}
@@ -76,65 +87,62 @@ export default function MissionComplete() {
           {/* Rewards */}
           {destination && (
             <div className="px-6 py-5">
-              <p className="text-center font-black mb-4" style={{ color: '#29333A' }}>
-                🎁 Hadiah Didapat:
+              <p className="text-center font-black text-sm mb-4" style={{ color: '#48545A' }}>
+                🎁 Hadiah Didapat
               </p>
               <div className="flex gap-3 justify-center">
-                <div className="flex-1 rounded-2xl p-4 text-center"
-                  style={{ background: '#FFE58A' + '50' }}>
-                  <p className="text-2xl">⭐</p>
-                  <p className="font-black text-lg" style={{ color: '#29333A' }}>
-                    +{destination.xpReward}
-                  </p>
-                  <p className="text-xs text-gray-500 font-bold">XP</p>
-                </div>
-                <div className="flex-1 rounded-2xl p-4 text-center"
-                  style={{ background: '#A8DCC7' + '50' }}>
-                  <p className="text-2xl">🪙</p>
-                  <p className="font-black text-lg" style={{ color: '#29333A' }}>
-                    +{destination.coinReward}
-                  </p>
-                  <p className="text-xs text-gray-500 font-bold">Koin</p>
-                </div>
-                <div className="flex-1 rounded-2xl p-4 text-center"
-                  style={{ background: '#A9D9EE' + '50' }}>
-                  <p className="text-2xl">🌟</p>
-                  <p className="font-black text-lg" style={{ color: '#29333A' }}>3</p>
-                  <p className="text-xs text-gray-500 font-bold">Bintang</p>
-                </div>
+                {[
+                  { icon: '⭐', value: `+${destination.xpReward}`, label: 'XP', bg: 'rgba(246,217,130,0.2)', border: 'rgba(246,217,130,0.4)' },
+                  { icon: '🪙', value: `+${destination.coinReward}`, label: 'Koin', bg: 'rgba(168,205,187,0.2)', border: 'rgba(168,205,187,0.4)' },
+                  { icon: '🌟', value: '3', label: 'Bintang', bg: 'rgba(133,184,209,0.2)', border: 'rgba(133,184,209,0.4)' },
+                ].map(({ icon, value, label, bg, border }) => (
+                  <div
+                    key={label}
+                    className="flex-1 rounded-2xl p-3 text-center"
+                    style={{ background: bg, border: `1.5px solid ${border}` }}
+                  >
+                    <p className="text-2xl">{icon}</p>
+                    <p className="font-black text-lg" style={{ color: '#48545A' }}>{value}</p>
+                    <p className="text-xs font-semibold" style={{ color: '#7A9099' }}>{label}</p>
+                  </div>
+                ))}
               </div>
 
-              {/* Total stats */}
-              <div className="mt-4 rounded-2xl p-3 text-center"
-                style={{ background: '#F7F8F7' }}>
-                <p className="text-xs font-bold text-gray-500">
+              <div className="mt-4 rounded-2xl p-2.5 text-center" style={{ background: 'rgba(248,249,248,0.8)' }}>
+                <p className="text-xs font-semibold" style={{ color: '#7A9099' }}>
                   Total: ⭐ {progress.xp} XP · 🪙 {progress.coins} Koin
                 </p>
               </div>
             </div>
           )}
 
-          {/* Action */}
+          {/* CTA */}
           <div className="px-6 pb-6">
             {allDone ? (
               <div>
                 <div className="text-center mb-4">
-                  <p className="text-2xl mb-1">🏆</p>
-                  <p className="font-black" style={{ color: '#29333A' }}>Semua Misi Selesai!</p>
-                  <p className="text-sm text-gray-500">Kamu adalah penjelajah EDUCITY terbaik!</p>
+                  <p className="text-3xl mb-2">🏆</p>
+                  <p className="font-black" style={{ color: '#48545A' }}>
+                    Kamu Penjelajah Terbaik EDUCITY!
+                  </p>
+                  <p className="text-sm mt-1" style={{ color: '#7A9099' }}>
+                    Semua misi telah diselesaikan dengan luar biasa!
+                  </p>
                 </div>
                 <button
                   onClick={handleContinue}
                   className="w-full py-4 rounded-2xl font-black text-xl text-white shadow-lg transition-all active:scale-95"
-                  style={{ background: 'linear-gradient(135deg, #FFE58A, #FFD000)' }}>
-                  🎊 Selesai!
+                  style={{ background: 'linear-gradient(135deg, #F6D982, #E8B840)' }}
+                >
+                  🎊 Luar Biasa!
                 </button>
               </div>
             ) : (
               <button
                 onClick={handleContinue}
                 className="w-full py-4 rounded-2xl font-black text-xl text-white shadow-lg transition-all active:scale-95 hover:-translate-y-0.5"
-                style={{ background: 'linear-gradient(135deg, #A8DCC7, #5BC49A)' }}>
+                style={{ background: 'linear-gradient(135deg, #A8CDBB, #7BB89E)' }}
+              >
                 🗺️ Misi Berikutnya!
               </button>
             )}

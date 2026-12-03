@@ -17,61 +17,127 @@ const TURN_SPEED     = 2.6
 const ARRIVAL_RADIUS = 8
 const MAP_BOUND      = 33
 
-// ── Low-poly car body ────────────────────────────────────────────────────────
+// ── Upgraded low-poly car body (white minimalist, coral player car) ───────────
+// Matches the reference: compact rounded-box SUV silhouette, white/pastel palette
+const BODY_COLOR   = '#E88C87'  // coral – player car stands out on white city
+const BODY_DARK    = '#D47872'  // slightly darker for cabin
+const GLASS_COLOR  = '#B9D6D9'  // cyan windows
+const TRIM_COLOR   = '#DDE2E0'  // light gray bumpers / trim
+const LIGHT_FRONT  = '#F6D982'  // yellow headlights
+const LIGHT_REAR   = '#E88C87'  // coral taillights (emissive red)
+const DARK         = '#48545A'  // dark details
+
 function CarBody() {
   return (
     <group>
-      <mesh position={[0, 0.42, 0]} castShadow>
-        <boxGeometry args={[1.65, 0.48, 2.9]} />
-        <meshLambertMaterial color="#F28D82" />
+      {/* ── Lower body / chassis ── */}
+      <mesh position={[0, 0.38, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.72, 0.46, 3.0]} />
+        <meshLambertMaterial color={BODY_COLOR} />
       </mesh>
-      <mesh position={[0, 0.88, -0.08]} castShadow>
-        <boxGeometry args={[1.3, 0.62, 1.65]} />
-        <meshLambertMaterial color="#E07268" />
+
+      {/* ── Cabin / greenhouse ── */}
+      <mesh position={[0, 0.86, -0.14]} castShadow>
+        <boxGeometry args={[1.42, 0.60, 1.72]} />
+        <meshLambertMaterial color={BODY_DARK} />
       </mesh>
-      <mesh position={[0, 0.92, 0.72]}>
-        <boxGeometry args={[1.1, 0.52, 0.07]} />
-        <meshLambertMaterial color="#A9D9EE" transparent opacity={0.82} />
+
+      {/* ── Windshield (front) ── */}
+      <mesh position={[0, 0.88, 0.75]}>
+        <boxGeometry args={[1.22, 0.54, 0.07]} />
+        <meshLambertMaterial color={GLASS_COLOR} transparent opacity={0.88} />
       </mesh>
-      <mesh position={[0, 0.92, -0.9]}>
-        <boxGeometry args={[1.1, 0.42, 0.07]} />
-        <meshLambertMaterial color="#A9D9EE" transparent opacity={0.82} />
+
+      {/* ── Rear windshield ── */}
+      <mesh position={[0, 0.88, -0.98]}>
+        <boxGeometry args={[1.22, 0.44, 0.07]} />
+        <meshLambertMaterial color={GLASS_COLOR} transparent opacity={0.82} />
       </mesh>
-      <mesh position={[-0.656, 0.92, -0.08]}>
-        <boxGeometry args={[0.07, 0.42, 1.0]} />
-        <meshLambertMaterial color="#A9D9EE" transparent opacity={0.72} />
+
+      {/* ── Side windows (left) ── */}
+      <mesh position={[-0.717, 0.88, -0.14]}>
+        <boxGeometry args={[0.07, 0.44, 1.08]} />
+        <meshLambertMaterial color={GLASS_COLOR} transparent opacity={0.78} />
       </mesh>
-      <mesh position={[0.656, 0.92, -0.08]}>
-        <boxGeometry args={[0.07, 0.42, 1.0]} />
-        <meshLambertMaterial color="#A9D9EE" transparent opacity={0.72} />
+
+      {/* ── Side windows (right) ── */}
+      <mesh position={[0.717, 0.88, -0.14]}>
+        <boxGeometry args={[0.07, 0.44, 1.08]} />
+        <meshLambertMaterial color={GLASS_COLOR} transparent opacity={0.78} />
       </mesh>
-      <mesh position={[0, 0.26, 1.46]}>
-        <boxGeometry args={[1.5, 0.22, 0.14]} />
-        <meshLambertMaterial color="#DCE2E1" />
+
+      {/* ── Roof ── */}
+      <mesh position={[0, 1.19, -0.14]}>
+        <boxGeometry args={[1.42, 0.08, 1.72]} />
+        <meshLambertMaterial color={BODY_COLOR} />
       </mesh>
-      <mesh position={[0, 0.26, -1.46]}>
-        <boxGeometry args={[1.5, 0.22, 0.14]} />
-        <meshLambertMaterial color="#DCE2E1" />
+
+      {/* ── Roof rack (decorative bar) ── */}
+      <mesh position={[0, 1.26, -0.14]}>
+        <boxGeometry args={[1.1, 0.06, 1.1]} />
+        <meshLambertMaterial color={TRIM_COLOR} />
       </mesh>
-      <mesh position={[-0.52, 0.44, 1.465]}>
-        <boxGeometry args={[0.32, 0.18, 0.06]} />
-        <meshLambertMaterial color="#FFE58A" emissive="#FFE58A" emissiveIntensity={0.7} />
+
+      {/* ── Front bumper ── */}
+      <mesh position={[0, 0.24, 1.52]}>
+        <boxGeometry args={[1.6, 0.20, 0.16]} />
+        <meshLambertMaterial color={TRIM_COLOR} />
       </mesh>
-      <mesh position={[0.52, 0.44, 1.465]}>
-        <boxGeometry args={[0.32, 0.18, 0.06]} />
-        <meshLambertMaterial color="#FFE58A" emissive="#FFE58A" emissiveIntensity={0.7} />
+
+      {/* ── Rear bumper ── */}
+      <mesh position={[0, 0.24, -1.52]}>
+        <boxGeometry args={[1.6, 0.20, 0.16]} />
+        <meshLambertMaterial color={TRIM_COLOR} />
       </mesh>
-      <mesh position={[-0.52, 0.44, -1.465]}>
-        <boxGeometry args={[0.28, 0.14, 0.06]} />
-        <meshLambertMaterial color="#F28D82" emissive="#FF2200" emissiveIntensity={0.5} />
+
+      {/* ── Front grille ── */}
+      <mesh position={[0, 0.38, 1.515]}>
+        <boxGeometry args={[0.9, 0.18, 0.05]} />
+        <meshLambertMaterial color={DARK} />
       </mesh>
-      <mesh position={[0.52, 0.44, -1.465]}>
-        <boxGeometry args={[0.28, 0.14, 0.06]} />
-        <meshLambertMaterial color="#F28D82" emissive="#FF2200" emissiveIntensity={0.5} />
+
+      {/* ── Headlights (L) ── */}
+      <mesh position={[-0.56, 0.44, 1.52]}>
+        <boxGeometry args={[0.30, 0.16, 0.06]} />
+        <meshLambertMaterial color={LIGHT_FRONT} emissive={LIGHT_FRONT} emissiveIntensity={0.8} />
       </mesh>
-      <mesh position={[0, 1.22, -0.08]}>
-        <boxGeometry args={[1.1, 0.07, 1.25]} />
-        <meshLambertMaterial color="#DCE2E1" />
+      {/* ── Headlights (R) ── */}
+      <mesh position={[0.56, 0.44, 1.52]}>
+        <boxGeometry args={[0.30, 0.16, 0.06]} />
+        <meshLambertMaterial color={LIGHT_FRONT} emissive={LIGHT_FRONT} emissiveIntensity={0.8} />
+      </mesh>
+
+      {/* ── Taillights (L) ── */}
+      <mesh position={[-0.56, 0.44, -1.52]}>
+        <boxGeometry args={[0.26, 0.13, 0.06]} />
+        <meshLambertMaterial color="#FF4422" emissive="#FF2200" emissiveIntensity={0.6} />
+      </mesh>
+      {/* ── Taillights (R) ── */}
+      <mesh position={[0.56, 0.44, -1.52]}>
+        <boxGeometry args={[0.26, 0.13, 0.06]} />
+        <meshLambertMaterial color="#FF4422" emissive="#FF2200" emissiveIntensity={0.6} />
+      </mesh>
+
+      {/* ── Side mirrors (L) ── */}
+      <mesh position={[-0.95, 0.80, 0.52]}>
+        <boxGeometry args={[0.16, 0.10, 0.22]} />
+        <meshLambertMaterial color={BODY_DARK} />
+      </mesh>
+      {/* ── Side mirrors (R) ── */}
+      <mesh position={[0.95, 0.80, 0.52]}>
+        <boxGeometry args={[0.16, 0.10, 0.22]} />
+        <meshLambertMaterial color={BODY_DARK} />
+      </mesh>
+
+      {/* ── Door line trim (L) ── */}
+      <mesh position={[-0.862, 0.44, -0.14]}>
+        <boxGeometry args={[0.04, 0.06, 2.6]} />
+        <meshLambertMaterial color={TRIM_COLOR} />
+      </mesh>
+      {/* ── Door line trim (R) ── */}
+      <mesh position={[0.862, 0.44, -0.14]}>
+        <boxGeometry args={[0.04, 0.06, 2.6]} />
+        <meshLambertMaterial color={TRIM_COLOR} />
       </mesh>
     </group>
   )
@@ -86,41 +152,67 @@ function Wheel({
 }) {
   return (
     <group position={position}>
+      {/* Tire */}
       <mesh ref={wheelRef} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.29, 0.29, 0.21, 10]} />
-        <meshLambertMaterial color="#29333A" />
+        <cylinderGeometry args={[0.30, 0.30, 0.22, 10]} />
+        <meshLambertMaterial color="#2E3A3F" />
       </mesh>
+      {/* Rim outer ring */}
       <mesh rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.15, 0.15, 0.23, 6]} />
-        <meshLambertMaterial color="#B0B8B4" />
+        <cylinderGeometry args={[0.21, 0.21, 0.24, 8]} />
+        <meshLambertMaterial color="#C8D0D2" />
+      </mesh>
+      {/* Center hub */}
+      <mesh rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.07, 0.07, 0.25, 6]} />
+        <meshLambertMaterial color="#9AABAF" />
       </mesh>
     </group>
   )
 }
 
 function CarMesh({ breakdownShake }: { breakdownShake: boolean }) {
-  const groupRef = useRef<THREE.Group>(null)
-  const wheelFL = useRef<THREE.Mesh>(null)
-  const wheelFR = useRef<THREE.Mesh>(null)
-  const wheelRL = useRef<THREE.Mesh>(null)
-  const wheelRR = useRef<THREE.Mesh>(null)
+  const groupRef  = useRef<THREE.Group>(null)
+  const bodyRef   = useRef<THREE.Group>(null)
+  const wheelFL   = useRef<THREE.Mesh>(null)
+  const wheelFR   = useRef<THREE.Mesh>(null)
+  const wheelRL   = useRef<THREE.Mesh>(null)
+  const wheelRR   = useRef<THREE.Mesh>(null)
   const shakeTime = useRef(0)
+  const suspTime  = useRef(0)
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
+
+    // Breakdown shake
     if (breakdownShake) {
       shakeTime.current += delta
       if (groupRef.current) {
         groupRef.current.position.x = Math.sin(shakeTime.current * 28) * 0.07
+        groupRef.current.rotation.z = Math.sin(shakeTime.current * 22) * 0.025
       }
     } else {
       shakeTime.current = 0
-      if (groupRef.current) groupRef.current.position.x = 0
+      if (groupRef.current) {
+        groupRef.current.position.x = 0
+        groupRef.current.rotation.z = 0
+      }
     }
 
+    // Idle suspension bob
     const fwd = keys['w'] || keys['arrowup']
     const bwd = keys['s'] || keys['arrowdown']
+    if ((fwd || bwd) && bodyRef.current) {
+      suspTime.current += delta
+      bodyRef.current.position.y = Math.sin(suspTime.current * 8) * 0.012
+      bodyRef.current.rotation.z = Math.sin(suspTime.current * 8) * 0.008
+    } else if (bodyRef.current) {
+      bodyRef.current.position.y *= 0.85 // settle
+    }
+
+    // Wheel spin
     if (fwd || bwd) {
-      const spin = delta * (fwd ? 5 : -5)
+      const spin = delta * (fwd ? 5.5 : -5.5)
       if (wheelFL.current) wheelFL.current.rotation.x += spin
       if (wheelFR.current) wheelFR.current.rotation.x += spin
       if (wheelRL.current) wheelRL.current.rotation.x += spin
@@ -130,11 +222,13 @@ function CarMesh({ breakdownShake }: { breakdownShake: boolean }) {
 
   return (
     <group ref={groupRef}>
-      <CarBody />
-      <Wheel position={[-0.93, 0.29, 0.9]} wheelRef={wheelFL} />
-      <Wheel position={[0.93, 0.29, 0.9]} wheelRef={wheelFR} />
-      <Wheel position={[-0.93, 0.29, -0.9]} wheelRef={wheelRL} />
-      <Wheel position={[0.93, 0.29, -0.9]} wheelRef={wheelRR} />
+      <group ref={bodyRef}>
+        <CarBody />
+      </group>
+      <Wheel position={[-0.97, 0.30, 0.90]} wheelRef={wheelFL} />
+      <Wheel position={[ 0.97, 0.30, 0.90]} wheelRef={wheelFR} />
+      <Wheel position={[-0.97, 0.30, -0.90]} wheelRef={wheelRL} />
+      <Wheel position={[ 0.97, 0.30, -0.90]} wheelRef={wheelRR} />
     </group>
   )
 }

@@ -2,11 +2,20 @@ import React, { useState } from 'react'
 import { useGameStore } from '../../store/gameStore'
 import { sfx } from '../../systems/audio'
 
+// Reusable glass-panel style
+const glassPanel: React.CSSProperties = {
+  background: 'rgba(255,255,255,0.88)',
+  backdropFilter: 'blur(20px)',
+  WebkitBackdropFilter: 'blur(20px)',
+  border: '1px solid rgba(221,226,224,0.7)',
+}
+
 export default function MainMenu() {
-  const startGame = useGameStore((s) => s.startGame)
-  const [screen, setScreen] = useState<'main' | 'howto' | 'settings'>('main')
-  const settings = useGameStore((s) => s.settings)
+  const startGame      = useGameStore((s) => s.startGame)
+  const settings       = useGameStore((s) => s.settings)
   const updateSettings = useGameStore((s) => s.updateSettings)
+
+  const [screen, setScreen] = useState<'main' | 'howto' | 'settings'>('main')
 
   const handleStart = () => {
     sfx.click()
@@ -14,48 +23,38 @@ export default function MainMenu() {
     startGame()
   }
 
+  // ── HOW TO PLAY ────────────────────────────────────────────────────────────
   if (screen === 'howto') {
     return (
-      <div className="fixed inset-0 flex items-center justify-center z-50"
-        style={{ background: 'linear-gradient(135deg, #A9D9EE 0%, #A8DCC7 100%)' }}>
-        <div className="animate-scaleIn bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full mx-4">
-          <h2 className="text-2xl font-black text-center mb-6" style={{ color: '#29333A' }}>
+      <div
+        className="fixed inset-0 flex items-center justify-center z-50"
+        style={{ background: 'rgba(214,232,242,0.72)', backdropFilter: 'blur(8px)' }}
+      >
+        <div className="animate-scaleIn rounded-3xl shadow-2xl p-8 max-w-md w-full mx-4" style={glassPanel}>
+          <h2 className="text-2xl font-black text-center mb-6" style={{ color: '#48545A' }}>
             🎮 Cara Bermain
           </h2>
-          <div className="space-y-4 text-sm" style={{ color: '#29333A' }}>
-            <div className="flex gap-3 items-start bg-blue-50 rounded-2xl p-3">
-              <span className="text-2xl">🚗</span>
-              <div>
-                <p className="font-bold">Kendalikan Mobil</p>
-                <p className="text-gray-600">Gunakan <strong>W/A/S/D</strong> atau tombol panah untuk bergerak. Di HP, gunakan tombol arah di layar.</p>
+          <div className="space-y-3 text-sm">
+            {[
+              { icon: '🚗', title: 'Kendalikan Mobil', desc: 'Gunakan W/A/S/D atau tombol panah untuk bergerak. Di HP, gunakan tombol arah di layar.' },
+              { icon: '⛽', title: 'Isi Bensin di SPBU', desc: 'Dekati SPBU (tanda ⛽ kuning) dan tekan E. Jawab soal dengan benar untuk mendapat bensin.' },
+              { icon: '🏫', title: 'Selesaikan Misi', desc: 'Ikuti penanda merah melayang dan kunjungi destinasi untuk menyelesaikan misi.' },
+              { icon: '💡', title: 'Jika Jawaban Salah', desc: 'Mobil mogok! Tekan "Coba Lagi" untuk mencoba soal baru. Progresmu tetap aman.' },
+            ].map(({ icon, title, desc }) => (
+              <div key={title} className="flex gap-3 items-start rounded-2xl p-3" style={{ background: 'rgba(248,249,248,0.8)' }}>
+                <span className="text-2xl">{icon}</span>
+                <div>
+                  <p className="font-black" style={{ color: '#48545A' }}>{title}</p>
+                  <p style={{ color: '#7A9099' }}>{desc}</p>
+                </div>
               </div>
-            </div>
-            <div className="flex gap-3 items-start bg-yellow-50 rounded-2xl p-3">
-              <span className="text-2xl">⛽</span>
-              <div>
-                <p className="font-bold">Isi Bensin</p>
-                <p className="text-gray-600">Dekati SPBU dan tekan <strong>E</strong> untuk mengisi bensin. Jawab soal dengan benar!</p>
-              </div>
-            </div>
-            <div className="flex gap-3 items-start bg-green-50 rounded-2xl p-3">
-              <span className="text-2xl">🏫</span>
-              <div>
-                <p className="font-bold">Selesaikan Misi</p>
-                <p className="text-gray-600">Ikuti penanda navigasi dan kunjungi semua destinasi untuk menyelesaikan misi.</p>
-              </div>
-            </div>
-            <div className="flex gap-3 items-start bg-red-50 rounded-2xl p-3">
-              <span className="text-2xl">💡</span>
-              <div>
-                <p className="font-bold">Jawab Soal</p>
-                <p className="text-gray-600">Jika jawaban salah, mobil mogok. Klik <strong>Coba Lagi</strong> untuk mencoba soal baru.</p>
-              </div>
-            </div>
+            ))}
           </div>
           <button
-            onClick={() => setScreen('main')}
-            className="mt-6 w-full py-3 rounded-2xl font-bold text-white text-lg transition-all active:scale-95"
-            style={{ background: 'linear-gradient(135deg, #A8DCC7, #5BC49A)' }}>
+            onClick={() => { sfx.click(); setScreen('main') }}
+            className="mt-6 w-full py-3.5 rounded-2xl font-black text-lg text-white shadow-md transition-all active:scale-95"
+            style={{ background: 'linear-gradient(135deg, #A8CDBB, #7BB89E)' }}
+          >
             Mengerti! ✓
           </button>
         </div>
@@ -63,41 +62,52 @@ export default function MainMenu() {
     )
   }
 
+  // ── SETTINGS ───────────────────────────────────────────────────────────────
   if (screen === 'settings') {
     return (
-      <div className="fixed inset-0 flex items-center justify-center z-50"
-        style={{ background: 'linear-gradient(135deg, #A9D9EE 0%, #A8DCC7 100%)' }}>
-        <div className="animate-scaleIn bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full mx-4">
-          <h2 className="text-2xl font-black text-center mb-6" style={{ color: '#29333A' }}>
+      <div
+        className="fixed inset-0 flex items-center justify-center z-50"
+        style={{ background: 'rgba(214,232,242,0.72)', backdropFilter: 'blur(8px)' }}
+      >
+        <div className="animate-scaleIn rounded-3xl shadow-2xl p-8 max-w-md w-full mx-4" style={glassPanel}>
+          <h2 className="text-2xl font-black text-center mb-6" style={{ color: '#48545A' }}>
             ⚙️ Pengaturan
           </h2>
           <div className="space-y-5">
+            {[
+              { label: '🎵 Volume Musik', key: 'musicVolume' as const },
+              { label: '🔊 Efek Suara', key: 'sfxVolume' as const },
+            ].map(({ label, key }) => (
+              <div key={key}>
+                <label className="font-bold text-sm mb-2 flex items-center justify-between" style={{ color: '#48545A' }}>
+                  <span>{label}</span>
+                  <span style={{ color: '#A8CDBB' }}>{Math.round(settings[key] * 100)}%</span>
+                </label>
+                <input
+                  type="range" min="0" max="1" step="0.05"
+                  value={settings[key]}
+                  onChange={(e) => updateSettings({ [key]: parseFloat(e.target.value) })}
+                  className="w-full h-2 rounded-full appearance-none cursor-pointer"
+                  style={{ accentColor: '#A8CDBB' }}
+                />
+              </div>
+            ))}
             <div>
-              <label className="font-bold text-sm mb-2 block" style={{ color: '#29333A' }}>
-                🎵 Volume Musik: {Math.round(settings.musicVolume * 100)}%
-              </label>
-              <input type="range" min="0" max="1" step="0.1" value={settings.musicVolume}
-                onChange={(e) => updateSettings({ musicVolume: parseFloat(e.target.value) })}
-                className="w-full accent-teal-400" />
-            </div>
-            <div>
-              <label className="font-bold text-sm mb-2 block" style={{ color: '#29333A' }}>
-                🔊 Volume Efek Suara: {Math.round(settings.sfxVolume * 100)}%
-              </label>
-              <input type="range" min="0" max="1" step="0.1" value={settings.sfxVolume}
-                onChange={(e) => updateSettings({ sfxVolume: parseFloat(e.target.value) })}
-                className="w-full accent-teal-400" />
-            </div>
-            <div>
-              <label className="font-bold text-sm mb-2 block" style={{ color: '#29333A' }}>
+              <label className="font-bold text-sm mb-2 block" style={{ color: '#48545A' }}>
                 🖥️ Kualitas Grafis
               </label>
               <div className="flex gap-2">
                 {(['low', 'medium', 'high'] as const).map((q) => (
-                  <button key={q}
+                  <button
+                    key={q}
                     onClick={() => updateSettings({ graphicsQuality: q })}
-                    className={`flex-1 py-2 rounded-xl font-bold text-sm capitalize transition-all ${settings.graphicsQuality === q ? 'text-white shadow-md' : 'bg-gray-100 text-gray-500'}`}
-                    style={settings.graphicsQuality === q ? { background: 'linear-gradient(135deg, #A9D9EE, #6BB5D8)' } : {}}>
+                    className="flex-1 py-2.5 rounded-xl font-bold text-sm transition-all active:scale-95"
+                    style={
+                      settings.graphicsQuality === q
+                        ? { background: '#A8CDBB', color: '#fff', boxShadow: '0 2px 8px rgba(168,205,187,0.4)' }
+                        : { background: 'rgba(248,249,248,0.8)', color: '#7A9099' }
+                    }
+                  >
                     {q === 'low' ? 'Rendah' : q === 'medium' ? 'Sedang' : 'Tinggi'}
                   </button>
                 ))}
@@ -105,9 +115,10 @@ export default function MainMenu() {
             </div>
           </div>
           <button
-            onClick={() => setScreen('main')}
-            className="mt-6 w-full py-3 rounded-2xl font-bold text-white text-lg transition-all active:scale-95"
-            style={{ background: 'linear-gradient(135deg, #A9D9EE, #6BB5D8)' }}>
+            onClick={() => { sfx.click(); setScreen('main') }}
+            className="mt-6 w-full py-3.5 rounded-2xl font-black text-lg text-white shadow-md transition-all active:scale-95"
+            style={{ background: 'linear-gradient(135deg, #85B8D1, #5A9ABF)' }}
+          >
             Simpan ✓
           </button>
         </div>
@@ -115,60 +126,70 @@ export default function MainMenu() {
     )
   }
 
+  // ── MAIN MENU ──────────────────────────────────────────────────────────────
   return (
-    <div className="fixed inset-0 flex items-center justify-center z-50 modal-backdrop"
-      style={{ background: 'linear-gradient(135deg, rgba(169,217,238,0.82) 0%, rgba(168,220,199,0.78) 50%, rgba(255,229,138,0.72) 100%)', backdropFilter: 'blur(4px)' }}>
-      {/* Decorative circles */}
-      <div className="absolute top-10 left-10 w-32 h-32 rounded-full opacity-20 animate-bounce-slow"
-        style={{ background: '#F28D82' }} />
-      <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full opacity-20 animate-float"
-        style={{ background: '#A8DCC7' }} />
-      <div className="absolute top-1/3 right-8 w-16 h-16 rounded-full opacity-20 animate-bounce-slow"
-        style={{ background: '#FFE58A', animationDelay: '0.5s' }} />
+    <div
+      className="fixed inset-0 flex items-center justify-center z-50"
+      style={{ background: 'rgba(214,232,242,0.65)', backdropFilter: 'blur(6px)' }}
+    >
+      {/* Floating decorative circles */}
+      <div className="absolute top-12 left-12 w-28 h-28 rounded-full opacity-25 animate-float pointer-events-none"
+        style={{ background: 'radial-gradient(circle, #E88C87, transparent)' }} />
+      <div className="absolute bottom-16 right-16 w-20 h-20 rounded-full opacity-20 animate-bounce-slow pointer-events-none"
+        style={{ background: 'radial-gradient(circle, #A8CDBB, transparent)' }} />
+      <div className="absolute top-1/3 right-10 w-14 h-14 rounded-full opacity-25 animate-float pointer-events-none"
+        style={{ background: 'radial-gradient(circle, #F6D982, transparent)', animationDelay: '0.8s' }} />
 
-      <div className="animate-scaleIn text-center px-6 max-w-sm w-full">
-        {/* Logo */}
-        <div className="mb-6 animate-float">
-          <div className="inline-block bg-white rounded-3xl px-8 py-6 shadow-2xl">
-            <div className="text-6xl mb-2">⛽</div>
-            <h1 className="text-4xl font-black tracking-tight" style={{ color: '#29333A' }}>
+      <div className="animate-scaleIn text-center px-6 max-w-xs w-full">
+        {/* Logo card */}
+        <div className="mb-7 animate-float">
+          <div className="inline-block rounded-3xl px-8 py-6 shadow-2xl" style={glassPanel}>
+            <div className="text-5xl mb-2">⛽</div>
+            <h1 className="text-4xl font-black tracking-tight" style={{ color: '#48545A' }}>
               FUEL QUEST
             </h1>
-            <p className="text-sm font-bold mt-1" style={{ color: '#6BB5D8' }}>
-              Learn, Drive & Explore!
-            </p>
+            <div className="mt-1 flex items-center justify-center gap-1">
+              <div className="h-0.5 w-8 rounded-full" style={{ background: '#A8CDBB' }} />
+              <p className="text-xs font-black px-2" style={{ color: '#85B8D1' }}>
+                LEARN · DRIVE · EXPLORE
+              </p>
+              <div className="h-0.5 w-8 rounded-full" style={{ background: '#A8CDBB' }} />
+            </div>
           </div>
         </div>
 
         {/* Tagline */}
-        <p className="text-white font-bold text-lg mb-8 drop-shadow-md">
-          Jelajahi kota, jawab soal, dan isi bensin! 🚗
+        <p className="font-semibold text-sm mb-7 drop-shadow" style={{ color: 'rgba(72,84,90,0.85)' }}>
+          Jelajahi kota miniatur, jawab soal, dan isi bensin! 🚗
         </p>
 
-        {/* Buttons */}
+        {/* Action buttons */}
         <div className="space-y-3">
           <button
             onClick={handleStart}
-            className="w-full py-4 rounded-2xl font-black text-xl text-white shadow-lg transition-all active:scale-95 hover:shadow-xl hover:-translate-y-1"
-            style={{ background: 'linear-gradient(135deg, #F28D82, #E8604A)' }}>
+            className="w-full py-4 rounded-2xl font-black text-xl text-white shadow-xl transition-all active:scale-95 hover:shadow-2xl hover:-translate-y-0.5"
+            style={{ background: 'linear-gradient(135deg, #E88C87, #CF6B66)' }}
+          >
             🎮 Mulai Bermain
           </button>
           <button
             onClick={() => { sfx.click(); setScreen('howto') }}
-            className="w-full py-3 rounded-2xl font-bold text-lg text-white shadow-md transition-all active:scale-95 hover:-translate-y-0.5"
-            style={{ background: 'rgba(255,255,255,0.3)', backdropFilter: 'blur(8px)' }}>
-            📖 Cara Bermain
+            className="w-full py-3.5 rounded-2xl font-bold text-base transition-all active:scale-95 hover:-translate-y-0.5"
+            style={glassPanel}
+          >
+            <span style={{ color: '#48545A' }}>📖 Cara Bermain</span>
           </button>
           <button
             onClick={() => { sfx.click(); setScreen('settings') }}
-            className="w-full py-3 rounded-2xl font-bold text-lg text-white shadow-md transition-all active:scale-95 hover:-translate-y-0.5"
-            style={{ background: 'rgba(255,255,255,0.3)', backdropFilter: 'blur(8px)' }}>
-            ⚙️ Pengaturan
+            className="w-full py-3.5 rounded-2xl font-bold text-base transition-all active:scale-95 hover:-translate-y-0.5"
+            style={glassPanel}
+          >
+            <span style={{ color: '#48545A' }}>⚙️ Pengaturan</span>
           </button>
         </div>
 
         {/* Footer */}
-        <p className="mt-8 text-white text-xs opacity-70">
+        <p className="mt-7 text-xs font-semibold opacity-60" style={{ color: '#48545A' }}>
           Game Edukasi untuk Siswa SD 🏫
         </p>
       </div>

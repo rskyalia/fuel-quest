@@ -2,22 +2,14 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useGameStore, FUEL_REWARD } from '../../store/gameStore'
 import { sfx } from '../../systems/audio'
 
-const SUBJECT_COLORS: Record<string, string> = {
-  'Matematika':        '#A9D9EE',
-  'Bahasa Indonesia':  '#A8DCC7',
-  'IPA':               '#FFE58A',
-  'Bahasa Inggris':    '#F28D82',
-  'Informatika':       '#C8B8F0',
-  'Pengetahuan Umum':  '#FFD6A5',
-}
-
-const SUBJECT_ICONS: Record<string, string> = {
-  'Matematika':        '🔢',
-  'Bahasa Indonesia':  '📝',
-  'IPA':               '🔬',
-  'Bahasa Inggris':    '🌍',
-  'Informatika':       '💻',
-  'Pengetahuan Umum':  '🧠',
+// Subject metadata
+const SUBJECT_META: Record<string, { color: string; icon: string; bg: string }> = {
+  'Matematika':        { color: '#85B8D1', icon: '🔢', bg: 'rgba(133,184,209,0.12)' },
+  'Bahasa Indonesia':  { color: '#A8CDBB', icon: '📝', bg: 'rgba(168,205,187,0.12)' },
+  'IPA':               { color: '#F6D982', icon: '🔬', bg: 'rgba(246,217,130,0.12)' },
+  'Bahasa Inggris':    { color: '#E88C87', icon: '🌍', bg: 'rgba(232,140,135,0.12)' },
+  'Informatika':       { color: '#B8A8D8', icon: '💻', bg: 'rgba(184,168,216,0.12)' },
+  'Pengetahuan Umum':  { color: '#F4B87A', icon: '🧠', bg: 'rgba(244,184,122,0.12)' },
 }
 
 const DIFFICULTY_LABEL: Record<string, string> = {
@@ -36,7 +28,7 @@ export default function QuizModal() {
   const [showExplanation, setShowExplanation] = useState(false)
   const confirmedRef = useRef(false)
 
-  // Reset when a new question arrives
+  // Reset state whenever a fresh question arrives
   useEffect(() => {
     setSelected(null)
     setResult(null)
@@ -44,7 +36,7 @@ export default function QuizModal() {
     confirmedRef.current = false
   }, [currentQuestion?.id])
 
-  // Once answered, let the player read the feedback, then advance the state
+  // Auto-advance state after showing feedback
   useEffect(() => {
     if (!result) return
     const delay = result === 'correct' ? 2000 : 2600
@@ -59,8 +51,7 @@ export default function QuizModal() {
 
   if (gameState !== 'QUIZ' || !currentQuestion) return null
 
-  const bgColor = SUBJECT_COLORS[currentQuestion.subject] ?? '#A9D9EE'
-  const icon    = SUBJECT_ICONS[currentQuestion.subject]  ?? '❓'
+  const meta     = SUBJECT_META[currentQuestion.subject] ?? { color: '#A8CDBB', icon: '❓', bg: 'rgba(168,205,187,0.12)' }
   const answered = result !== null
 
   const handleSelect = (idx: number) => {
@@ -70,7 +61,7 @@ export default function QuizModal() {
     if (outcome === 'correct') {
       sfx.correct()
       setTimeout(() => sfx.refuel(), 500)
-    } else if (outcome === 'incorrect') {
+    } else {
       sfx.wrong()
     }
     setResult(outcome)
@@ -79,55 +70,58 @@ export default function QuizModal() {
   const getCardStyle = (idx: number): React.CSSProperties => {
     if (!answered) {
       return selected === idx
-        ? { background: bgColor, border: `2px solid ${bgColor}` }
-        : { background: '#F7F8F7', border: '2px solid transparent' }
+        ? { background: meta.color + '28', border: `2px solid ${meta.color}` }
+        : { background: 'rgba(248,249,248,0.9)', border: '2px solid rgba(221,226,224,0.6)' }
     }
     if (idx === currentQuestion.correctAnswer) {
-      return { background: '#A8DCC7', border: '2px solid #5BC49A' }
+      return { background: 'rgba(168,205,187,0.25)', border: '2px solid #A8CDBB' }
     }
     if (idx === selected && result === 'incorrect') {
-      return { background: '#F28D82', border: '2px solid #E05A4A', color: '#fff' }
+      return { background: 'rgba(232,140,135,0.25)', border: '2px solid #E88C87' }
     }
-    return { background: '#F7F8F7', border: '2px solid transparent', opacity: 0.45 }
+    return { background: 'rgba(248,249,248,0.6)', border: '2px solid rgba(221,226,224,0.3)', opacity: 0.5 }
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop"
-      style={{ background: 'rgba(41,51,58,0.65)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ background: 'rgba(72,84,90,0.55)', backdropFilter: 'blur(6px)' }}
     >
       <div className="animate-scaleIn w-full max-w-lg mx-4 max-h-[92vh] overflow-y-auto scrollbar-hide">
-        <div className="bg-white rounded-3xl shadow-2xl overflow-hidden">
+        <div
+          className="rounded-3xl shadow-2xl overflow-hidden"
+          style={{ background: 'rgba(255,255,255,0.97)', border: '1px solid rgba(221,226,224,0.6)' }}
+        >
 
-          {/* Header */}
-          <div className="px-6 pt-6 pb-4" style={{ background: bgColor + '30' }}>
+          {/* ── Header ── */}
+          <div className="px-6 pt-6 pb-4" style={{ background: meta.bg }}>
             <div className="flex items-center justify-between mb-2">
               <span
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-black"
-                style={{ background: bgColor, color: '#29333A' }}
+                style={{ background: meta.color + '28', color: meta.color, border: `1.5px solid ${meta.color}40` }}
               >
-                {icon} {currentQuestion.subject}
+                {meta.icon} {currentQuestion.subject}
               </span>
-              <span className="text-xs font-bold text-gray-500">
+              <span className="text-xs font-semibold" style={{ color: '#7A9099' }}>
                 {DIFFICULTY_LABEL[currentQuestion.difficulty]}
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl">⛽</span>
-              <p className="text-xs font-bold" style={{ color: '#6BB5D8' }}>
+            <div className="flex items-center gap-2 mt-1">
+              <span className="text-base">⛽</span>
+              <p className="text-xs font-semibold" style={{ color: '#85B8D1' }}>
                 Jawab benar → +{FUEL_REWARD} Bensin &amp; +10 XP!
               </p>
             </div>
           </div>
 
-          {/* Question */}
-          <div className="px-6 py-4">
-            <p className="font-black text-lg leading-snug" style={{ color: '#29333A' }}>
+          {/* ── Question text ── */}
+          <div className="px-6 py-5">
+            <p className="font-black text-lg leading-snug" style={{ color: '#48545A' }}>
               {currentQuestion.question}
             </p>
           </div>
 
-          {/* Options */}
+          {/* ── Answer options ── */}
           <div className="px-6 pb-4 grid grid-cols-1 gap-2.5">
             {currentQuestion.options.map((opt, idx) => (
               <button
@@ -135,46 +129,48 @@ export default function QuizModal() {
                 onClick={() => handleSelect(idx)}
                 disabled={answered}
                 className="answer-card text-left px-4 py-3 rounded-2xl font-semibold text-sm transition-all"
-                style={{ color: '#29333A', ...getCardStyle(idx) }}
+                style={{ color: '#48545A', ...getCardStyle(idx) }}
               >
                 <span className="inline-flex items-center gap-3 w-full">
                   <span
                     className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shrink-0"
-                    style={{ background: '#DCE2E1' }}
+                    style={{ background: 'rgba(221,226,224,0.6)', color: '#48545A' }}
                   >
                     {String.fromCharCode(65 + idx)}
                   </span>
                   <span className="flex-1">{opt}</span>
                   {answered && idx === currentQuestion.correctAnswer && (
-                    <span className="text-green-600 font-black">✓</span>
+                    <span className="font-black" style={{ color: '#A8CDBB' }}>✓</span>
                   )}
                   {answered && idx === selected && result === 'incorrect' && idx !== currentQuestion.correctAnswer && (
-                    <span className="font-black" style={{ color: '#fff' }}>✗</span>
+                    <span className="font-black" style={{ color: '#E88C87' }}>✗</span>
                   )}
                 </span>
               </button>
             ))}
           </div>
 
-          {/* Feedback + explanation */}
+          {/* ── Feedback ── */}
           {answered && (
             <div className="px-6 pb-6 animate-fadeIn">
               {result === 'correct' ? (
-                <div className="rounded-2xl p-4 text-center" style={{ background: '#A8DCC750' }}>
+                <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(168,205,187,0.18)', border: '1.5px solid #A8CDBB40' }}>
                   <p className="text-2xl mb-1">🎉</p>
-                  <p className="font-black" style={{ color: '#29333A' }}>
+                  <p className="font-black" style={{ color: '#48545A' }}>
                     Jawaban Benar! +{FUEL_REWARD} Bensin &amp; +10 XP
                   </p>
-                  <p className="text-sm text-gray-500">Bensin sedang diisi ulang…</p>
+                  <p className="text-sm mt-0.5" style={{ color: '#7A9099' }}>
+                    Bensin sedang diisi ulang…
+                  </p>
                 </div>
               ) : (
-                <div className="rounded-2xl p-4 text-center" style={{ background: '#F28D8230' }}>
+                <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(232,140,135,0.15)', border: '1.5px solid #E88C8740' }}>
                   <p className="text-2xl mb-1">😥</p>
-                  <p className="font-black" style={{ color: '#29333A' }}>
+                  <p className="font-black" style={{ color: '#48545A' }}>
                     Jawabanmu belum tepat!
                   </p>
-                  <p className="text-sm text-gray-500">
-                    Mobil mogok — tapi kamu pasti bisa mencoba lagi!
+                  <p className="text-sm mt-0.5" style={{ color: '#7A9099' }}>
+                    Jangan menyerah — kamu pasti bisa!
                   </p>
                 </div>
               )}
@@ -182,14 +178,15 @@ export default function QuizModal() {
               {!showExplanation ? (
                 <button
                   onClick={() => setShowExplanation(true)}
-                  className="mt-3 w-full py-2 rounded-xl text-sm font-bold text-gray-500 hover:bg-gray-100 transition-colors"
+                  className="mt-3 w-full py-2 rounded-xl text-sm font-semibold transition-colors"
+                  style={{ color: '#7A9099', background: 'rgba(248,249,248,0.8)' }}
                 >
                   💡 Lihat Penjelasan
                 </button>
               ) : (
                 <div
                   className="mt-3 rounded-2xl p-3 text-sm font-semibold animate-fadeIn"
-                  style={{ background: '#FFE58A50', color: '#29333A' }}
+                  style={{ background: 'rgba(246,217,130,0.2)', color: '#48545A', border: '1px solid rgba(246,217,130,0.4)' }}
                 >
                   💡 {currentQuestion.explanation}
                 </div>
