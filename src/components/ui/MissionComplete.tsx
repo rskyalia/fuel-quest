@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Star, Coins, Trophy } from 'lucide-react'
 import { useGameStore } from '../../store/gameStore'
 import { DESTINATIONS } from '../../data/missions'
 import { sfx } from '../../systems/audio'
@@ -88,20 +89,20 @@ export default function MissionComplete() {
           {destination && (
             <div className="px-6 py-5">
               <p className="text-center font-black text-sm mb-4" style={{ color: '#48545A' }}>
-                🎁 Hadiah Didapat
+                Hadiah Didapat
               </p>
               <div className="flex gap-3 justify-center">
                 {[
-                  { icon: '⭐', value: `+${destination.xpReward}`, label: 'XP', bg: 'rgba(246,217,130,0.2)', border: 'rgba(246,217,130,0.4)' },
-                  { icon: '🪙', value: `+${destination.coinReward}`, label: 'Koin', bg: 'rgba(168,205,187,0.2)', border: 'rgba(168,205,187,0.4)' },
-                  { icon: '🌟', value: '3', label: 'Bintang', bg: 'rgba(133,184,209,0.2)', border: 'rgba(133,184,209,0.4)' },
-                ].map(({ icon, value, label, bg, border }) => (
+                  { Icon: Star,   value: `+${destination.xpReward}`,   label: 'XP',      bg: 'rgba(246,217,130,0.2)', border: 'rgba(246,217,130,0.4)', color: '#F6D982' },
+                  { Icon: Coins,  value: `+${destination.coinReward}`,  label: 'Koin',    bg: 'rgba(168,205,187,0.2)', border: 'rgba(168,205,187,0.4)', color: '#A8CDBB' },
+                  { Icon: Trophy, value: '3',                           label: 'Bintang', bg: 'rgba(133,184,209,0.2)', border: 'rgba(133,184,209,0.4)', color: '#85B8D1' },
+                ].map(({ Icon, value, label, bg, border, color }) => (
                   <div
                     key={label}
                     className="flex-1 rounded-2xl p-3 text-center"
                     style={{ background: bg, border: `1.5px solid ${border}` }}
                   >
-                    <p className="text-2xl">{icon}</p>
+                    <Icon size={20} color={color} strokeWidth={2} style={{ display: 'block', margin: '0 auto 4px' }} />
                     <p className="font-black text-lg" style={{ color: '#48545A' }}>{value}</p>
                     <p className="text-xs font-semibold" style={{ color: '#7A9099' }}>{label}</p>
                   </div>

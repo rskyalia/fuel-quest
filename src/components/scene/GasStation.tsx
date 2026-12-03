@@ -4,8 +4,8 @@ import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { useGameStore } from '../../store/gameStore'
 
-export const GAS_STATION_POSITION = new THREE.Vector3(-7, 0, 7) // SW inner block, next to the center roads
-export const GAS_STATION_RADIUS = 9
+export const GAS_STATION_POSITION = new THREE.Vector3(-7, 0, 7)
+export const GAS_STATION_RADIUS = 10
 
 export default function GasStation() {
   const gameState = useGameStore((s) => s.gameState)

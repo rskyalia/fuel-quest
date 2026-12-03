@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { useGameStore, FUEL_CONSUMPTION_RATE } from '../../store/gameStore'
 import { GAS_STATION_POSITION, GAS_STATION_RADIUS } from '../scene/GasStation'
 import { DESTINATIONS } from '../../data/missions'
-import { STARTING_POSITION, isOnRoad } from '../../systems/roadNetwork'
+import { STARTING_POSITION, isOnRoad, MAP_BOUND } from '../../systems/roadNetwork'
 
 // ── Shared input state (module-level, never triggers React re-renders) ────────
 const keys: Record<string, boolean> = {}
@@ -12,10 +12,9 @@ const keys: Record<string, boolean> = {}
 // ── Car position shared with the camera ───────────────────────────────────────
 export const carPositionRef = { current: STARTING_POSITION.clone() }
 
-const CAR_SPEED      = 9
+const CAR_SPEED      = 10
 const TURN_SPEED     = 2.6
-const ARRIVAL_RADIUS = 8
-const MAP_BOUND      = 33
+const ARRIVAL_RADIUS = 9
 
 // ── Upgraded low-poly car body (white minimalist, coral player car) ───────────
 // Matches the reference: compact rounded-box SUV silhouette, white/pastel palette

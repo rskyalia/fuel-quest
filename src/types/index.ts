@@ -99,4 +99,5 @@ export interface GameSettings {
   musicVolume: number
   sfxVolume: number
   graphicsQuality: 'low' | 'medium' | 'high'
+  cameraFov: number  // 3 = narrow/zoomed-in, 10 = wide/zoomed-out
 }

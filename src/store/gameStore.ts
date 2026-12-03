@@ -75,6 +75,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     musicVolume: 0.4,
     sfxVolume: 0.7,
     graphicsQuality: 'medium',
+    cameraFov: 5,
   },
   missions: INITIAL_MISSIONS.map((m) => ({ ...m })),
   currentQuestion: null,

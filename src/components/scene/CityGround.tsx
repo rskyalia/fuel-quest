@@ -1,621 +1,864 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useMemo } from 'react'
 import * as THREE from 'three'
+import { ROAD_LINES } from '../../systems/roadNetwork'
 
-// ─── Road layout constants (MUST stay in sync with systems/roadNetwork.ts) ───
 export const ROAD_WIDTH = 4
 export const BLOCK_SIZE = 14
 
-const ROAD_LINES = [-28, -14, 0, 14, 28]
-const ROAD_SPAN = 33 // roads run from -ROAD_SPAN to +ROAD_SPAN
-const FLOOR_H = 1.3
-
-// ─── Minimalist white isometric palette ──────────────────────────────────────
-const COL = {
-  ground: '#E8ECEB',
-  road: '#C8CECE',
-  sidewalk: '#E2E6E5',
-  white: '#F4F5F3',
-  building: '#F4F5F3',
-  roof: '#E8ECEB',
-  trim: '#DDE2E0',
-  pane: '#B9D6D9',
-  dark: '#48545A',
-  trunk: '#8B7355',
-  foliageLow: '#9DC4A8',
-  foliageTop: '#B5D4BD',
-  pole: '#9AABAF',
-  lamp: '#F5E8B8',
-  mint: '#A8CDBB',
-  yellow: '#F6D982',
-  coral: '#E88C87',
-  blue: '#85B8D1',
-  skin: '#F5CFA0',
+// ── Shared palette ────────────────────────────────────────────────────────────
+const C = {
+  ground:    '#E8ECEB',
+  road:      '#C8CECE',
+  sidewalk:  '#DDE2E0',
+  roadLine:  '#F4F5F3',
+  white:     '#F4F5F3',
+  lightGray: '#DDE2E0',
+  cyan:      '#B9D6D9',
+  mint:      '#A8CDBB',
+  coral:     '#E88C87',
+  yellow:    '#F6D982',
+  blue:      '#85B8D1',
+  dark:      '#48545A',
+  grass:     '#C8DDD0',
+  trunk:     '#8B7355',
+  foliage1:  '#9DC4A8',
+  foliage2:  '#B5D4BD',
+  lamp:      '#9AABAF',
 }
 
-// ─── Shared materials (module-level, reused everywhere) ───────────────────────
-const lambert = (color: string, emissive?: string, emissiveIntensity?: number) =>
-  new THREE.MeshLambertMaterial({ color, emissive, emissiveIntensity })
+// ── Shared geometries (created once) ─────────────────────────────────────────
+const boxGeo1    = new THREE.BoxGeometry(1, 1, 1)
+const cylGeo6    = new THREE.CylinderGeometry(1, 1, 1, 6)
+const coneGeo6   = new THREE.ConeGeometry(1, 1, 6)
+const sphereGeo8 = new THREE.SphereGeometry(1, 8, 6)
 
-const MAT = {
-  ground: lambert(COL.ground),
-  road: lambert(COL.road),
-  sidewalk: lambert(COL.sidewalk),
-  white: lambert(COL.white),
-  building: lambert(COL.building),
-  roof: lambert(COL.roof),
-  trim: lambert(COL.trim),
-  pane: lambert(COL.pane),
-  frame: lambert(COL.trim),
-  dark: lambert(COL.dark),
-  trunk: lambert(COL.trunk),
-  foliageLow: lambert(COL.foliageLow),
-  foliageTop: lambert(COL.foliageTop),
-  pole: lambert(COL.pole),
-  lamp: lambert(COL.lamp, COL.lamp, 0.55),
-  mint: lambert(COL.mint),
-  yellow: lambert(COL.yellow),
-  coral: lambert(COL.coral),
-  blue: lambert(COL.blue),
-  skin: lambert(COL.skin),
+// ── Material cache ────────────────────────────────────────────────────────────
+const matCache = new Map<string, THREE.MeshLambertMaterial>()
+function mat(color: string, opts?: { emissive?: string; emissiveIntensity?: number; transparent?: boolean; opacity?: number }) {
+  const key = color + JSON.stringify(opts ?? {})
+  if (!matCache.has(key)) {
+    const m = new THREE.MeshLambertMaterial({ color })
+    if (opts?.emissive)         { m.emissive = new THREE.Color(opts.emissive) }
+    if (opts?.emissiveIntensity !== undefined) { m.emissiveIntensity = opts.emissiveIntensity }
+    if (opts?.transparent)      { m.transparent = true }
+    if (opts?.opacity !== undefined) { m.opacity = opts.opacity }
+    matCache.set(key, m)
+  }
+  return matCache.get(key)!
 }
 
-// ─── Shared geometries ────────────────────────────────────────────────────────
-const GEO = {
-  box: new THREE.BoxGeometry(1, 1, 1),
-  trunk: new THREE.CylinderGeometry(0.12, 0.18, 1.1, 5),
-  coneLow: new THREE.ConeGeometry(0.85, 1.5, 6),
-  coneTop: new THREE.ConeGeometry(0.5, 0.9, 6),
-  sphere: new THREE.SphereGeometry(1, 10, 8),
-  capsule: new THREE.CapsuleGeometry(0.3, 0.6, 4, 8),
-  planter: new THREE.CylinderGeometry(0.35, 0.35, 0.3, 8),
-}
-
-// ─── Matrix helper ────────────────────────────────────────────────────────────
-const _q = new THREE.Quaternion()
-const _e = new THREE.Euler()
-function boxMatrix(
-  x: number, y: number, z: number,
-  sx = 1, sy = 1, sz = 1, ry = 0,
-): THREE.Matrix4 {
-  _e.set(0, ry, 0)
-  _q.setFromEuler(_e)
-  return new THREE.Matrix4().compose(
-    new THREE.Vector3(x, y, z),
-    _q.clone(),
-    new THREE.Vector3(sx, sy, sz),
-  )
-}
-
-// ─── Generic instanced mesh renderer ──────────────────────────────────────────
-function InstancedGroup({
-  geometry, material, matrices,
-}: {
-  geometry: THREE.BufferGeometry
-  material: THREE.Material
-  matrices: THREE.Matrix4[]
+// ── Box mesh helper ────────────────────────────────────────────────────────────
+function B({ pos, size, color, castShadow = false, receiveShadow = false, emissive, emissiveIntensity, transparent, opacity }: {
+  pos: [number, number, number]
+  size: [number, number, number]
+  color: string
+  castShadow?: boolean
+  receiveShadow?: boolean
+  emissive?: string
+  emissiveIntensity?: number
+  transparent?: boolean
+  opacity?: number
 }) {
-  const ref = useRef<THREE.InstancedMesh>(null)
-  useLayoutEffect(() => {
-    const mesh = ref.current
-    if (!mesh) return
-    matrices.forEach((m, i) => mesh.setMatrixAt(i, m))
-    mesh.instanceMatrix.needsUpdate = true
-    mesh.computeBoundingSphere()
-  }, [matrices])
-  if (matrices.length === 0) return null
-  return <instancedMesh ref={ref} args={[geometry, material, matrices.length]} />
+  return (
+    <mesh
+      position={pos}
+      scale={size}
+      geometry={boxGeo1}
+      material={mat(color, emissive ? { emissive, emissiveIntensity } : transparent ? { transparent, opacity } : undefined)}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+    />
+  )
 }
 
-// ─── Roads ────────────────────────────────────────────────────────────────────
-/** Horizontal road along z = zLine, vertical road along x = xLine. */
-function RoadLine({ line, axis }: { line: number; axis: 'x' | 'z' }) {
-  const half = ROAD_SPAN
-  const len = half * 2
-  // Dashes (instanced globally below via DASHES, rendered in CityGround)
+// ── Road segment ──────────────────────────────────────────────────────────────
+function RoadSegment({ from, to }: { from: [number, number]; to: [number, number] }) {
+  const dx  = to[0] - from[0]
+  const dz  = to[1] - from[1]
+  const len = Math.sqrt(dx * dx + dz * dz)
+  const cx  = (from[0] + to[0]) / 2
+  const cz  = (from[1] + to[1]) / 2
+  const ang = Math.atan2(dz, dx)
+  const isH = Math.abs(dx) > Math.abs(dz)
+
+  const dashes = useMemo(() => {
+    const count = Math.floor(len / 3.5)
+    return Array.from({ length: count }, (_, i) => {
+      const t = (i + 0.5) / count - 0.5
+      return t * len
+    })
+  }, [len])
+
   return (
-    <group>
+    <group position={[cx, 0, cz]} rotation={[0, -ang, 0]}>
       {/* Road surface */}
-      <mesh
-        receiveShadow
-        material={MAT.road}
-        geometry={GEO.box}
-        scale={axis === 'z' ? [len, 0.05, ROAD_WIDTH] : [ROAD_WIDTH, 0.05, len]}
-        position={axis === 'z' ? [0, 0.025, line] : [line, 0.025, 0]}
-      />
-      {/* Sidewalks (both sides) */}
-      {[1, -1].map((side) => (
-        <mesh
-          key={`sw${side}`}
-          receiveShadow
-          material={MAT.sidewalk}
-          geometry={GEO.box}
-          scale={axis === 'z' ? [len, 0.08, 1.2] : [1.2, 0.08, len]}
-          position={
-            axis === 'z'
-              ? [0, 0.04, line + side * 2.6]
-              : [line + side * 2.6, 0.04, 0]
-          }
-        />
-      ))}
+      <mesh receiveShadow>
+        <boxGeometry args={[len, 0.06, ROAD_WIDTH]} />
+        <meshLambertMaterial color={C.road} />
+      </mesh>
+      {/* Sidewalk L */}
+      <mesh position={[0, 0.03, ROAD_WIDTH / 2 + 0.75]} receiveShadow>
+        <boxGeometry args={[len, 0.06, 1.5]} />
+        <meshLambertMaterial color={C.sidewalk} />
+      </mesh>
+      {/* Sidewalk R */}
+      <mesh position={[0, 0.03, -(ROAD_WIDTH / 2 + 0.75)]} receiveShadow>
+        <boxGeometry args={[len, 0.06, 1.5]} />
+        <meshLambertMaterial color={C.sidewalk} />
+      </mesh>
       {/* Edge lines */}
-      {[1, -1].map((side) => (
-        <mesh
-          key={`el${side}`}
-          material={MAT.white}
-          geometry={GEO.box}
-          scale={axis === 'z' ? [len, 0.012, 0.12] : [0.12, 0.012, len]}
-          position={
-            axis === 'z'
-              ? [0, 0.055, line + side * 1.7]
-              : [line + side * 1.7, 0.055, 0]
-          }
-        />
+      <mesh position={[0, 0.065, ROAD_WIDTH / 2 - 0.08]}>
+        <boxGeometry args={[len, 0.02, 0.12]} />
+        <meshLambertMaterial color={C.roadLine} />
+      </mesh>
+      <mesh position={[0, 0.065, -(ROAD_WIDTH / 2 - 0.08)]}>
+        <boxGeometry args={[len, 0.02, 0.12]} />
+        <meshLambertMaterial color={C.roadLine} />
+      </mesh>
+      {/* Center dashes */}
+      {dashes.map((offset, i) => (
+        <mesh key={i} position={[offset, 0.065, 0]}>
+          <boxGeometry args={[1.8, 0.02, 0.14]} />
+          <meshLambertMaterial color={C.roadLine} />
+        </mesh>
       ))}
     </group>
   )
 }
 
-// ─── Intersections with zebra crossings ───────────────────────────────────────
-function IntersectionPads() {
-  const pads = useMemo(() => {
-    const list: [number, number][] = []
-    for (const lx of ROAD_LINES) for (const lz of ROAD_LINES) list.push([lx, lz])
-    return list
+// ── Intersection pad with zebra crossings ─────────────────────────────────────
+function Intersection({ x, z }: { x: number; z: number }) {
+  const stripes = useMemo(() => {
+    const r: { ox: number; oz: number; rY: number }[] = []
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    dirs.forEach(([dx, dz]) => {
+      for (let i = 0; i < 4; i++) {
+        const t = (i - 1.5) * 0.42
+        r.push({ ox: dx * (ROAD_WIDTH / 2 + 0.9) + dz * t, oz: dz * (ROAD_WIDTH / 2 + 0.9) + dx * t, rY: Math.atan2(dx, dz) })
+      }
+    })
+    return r
   }, [])
+
   return (
-    <group>
-      {pads.map(([x, z], i) => (
-        <mesh
-          key={i}
-          receiveShadow
-          material={MAT.road}
-          geometry={GEO.box}
-          scale={[ROAD_WIDTH, 0.05, ROAD_WIDTH]}
-          position={[x, 0.045, z]}
-        />
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 0.03, 0]} receiveShadow>
+        <boxGeometry args={[ROAD_WIDTH + 3, 0.065, ROAD_WIDTH + 3]} />
+        <meshLambertMaterial color={C.road} />
+      </mesh>
+      {stripes.map((s, i) => (
+        <mesh key={i} position={[s.ox, 0.07, s.oz]}>
+          <boxGeometry args={[0.35, 0.02, 1.0]} />
+          <meshLambertMaterial color={C.roadLine} />
+        </mesh>
       ))}
     </group>
   )
 }
 
-/** All zebra stripes for the 9 interior intersections, as one instanced mesh. */
-function ZebraCrossings() {
-  const matrices = useMemo(() => {
-    const mats: THREE.Matrix4[] = []
-    const inner = [-14, 0, 14]
-    for (const ix of inner) {
-      for (const iz of inner) {
-        // 4 crossings per intersection (one on each approach)
-        for (const approach of [-1, 1]) {
-          // Across the vertical road (stripes long in z, spread along x)
-          for (let k = 0; k < 5; k++) {
-            mats.push(
-              boxMatrix(ix + (k - 2) * 0.78, 0.073, iz + approach * 3.3, 0.45, 0.012, 1.1),
-            )
-          }
-          // Across the horizontal road (stripes long in x, spread along z)
-          for (let k = 0; k < 5; k++) {
-            mats.push(
-              boxMatrix(ix + approach * 3.3, 0.073, iz + (k - 2) * 0.78, 1.1, 0.012, 0.45),
-            )
-          }
-        }
-      }
-    }
-    return mats
-  }, [])
-  return <InstancedGroup geometry={GEO.box} material={MAT.white} matrices={matrices} />
-}
-
-/** All center-line dashes for every road, as one instanced mesh. */
-function CenterDashes() {
-  const matrices = useMemo(() => {
-    const mats: THREE.Matrix4[] = []
-    for (const line of ROAD_LINES) {
-      for (let p = -32; p <= 32; p += 2.5) {
-        // Skip inside intersection pads
-        const nearLine = ROAD_LINES.some((l) => Math.abs(p - l) < 3.2)
-        if (nearLine) continue
-        // Horizontal road (along x at z = line): dash long in x
-        mats.push(boxMatrix(p, 0.056, line, 1.2, 0.012, 0.16))
-        // Vertical road (along z at x = line): dash long in z
-        mats.push(boxMatrix(line, 0.056, p, 0.16, 0.012, 1.2))
-      }
-    }
-    return mats
-  }, [])
-  return <InstancedGroup geometry={GEO.box} material={MAT.white} matrices={matrices} />
-}
-
-// ─── Minimalist building ──────────────────────────────────────────────────────
-export interface MinimalistBuildingProps {
-  position: [number, number, number]
-  width: number
-  depth: number
-  floors: number
+// ── MinimalistBuilding ────────────────────────────────────────────────────────
+interface BuildingProps {
+  x: number; z: number
+  w: number; d: number; floors: number
   accentColor?: string
+  roofStyle?: 'flat' | 'parapet' | 'equipment'
   hasStorefront?: boolean
   hasBalcony?: boolean
-  /** 0 = flat, 1 = parapet, 2 = rooftop equipment */
-  roofStyle?: 0 | 1 | 2
-  rotationY?: number
+  rotation?: number
 }
 
-function MinimalistBuilding({
-  position,
-  width,
-  depth,
-  floors,
-  accentColor,
-  hasStorefront = false,
-  hasBalcony = false,
-  roofStyle = 0,
-  rotationY = 0,
-}: MinimalistBuildingProps) {
-  const height = floors * FLOOR_H
-
-  // Window panes + frames, instanced per building (2 draw calls)
-  const { panes, frames } = useMemo(() => {
-    const panes: THREE.Matrix4[] = []
-    const frames: THREE.Matrix4[] = []
-    const faces = [
-      { nx: 0, nz: 1, ry: 0, len: width },
-      { nx: 0, nz: -1, ry: 0, len: width },
-      { nx: 1, nz: 0, ry: Math.PI / 2, len: depth },
-      { nx: -1, nz: 0, ry: Math.PI / 2, len: depth },
-    ]
-    for (let f = 0; f < floors; f++) {
-      for (const face of faces) {
-        // Storefront replaces ground-floor front windows
-        if (hasStorefront && f === 0 && face.nz === 1) continue
-        const cols = Math.max(1, Math.min(3, Math.round(face.len / 1.1)))
-        for (let c = 0; c < cols; c++) {
-          const off = (c - (cols - 1) / 2) * 1.05
-          const y = f * FLOOR_H + 0.62
-          let px = 0
-          let pz = 0
-          if (face.nz !== 0) {
-            px = off
-            pz = face.nz * (depth / 2 + 0.045)
-          } else {
-            px = face.nx * (width / 2 + 0.045)
-            pz = off
-          }
-          panes.push(boxMatrix(px, y, pz, 0.55, 0.75, 0.06, face.ry))
-          const fx = face.nz !== 0 ? px : face.nx * (width / 2 + 0.02)
-          const fz = face.nz !== 0 ? face.nz * (depth / 2 + 0.02) : pz
-          frames.push(boxMatrix(fx, y, fz, 0.68, 0.88, 0.05, face.ry))
-        }
-      }
-    }
-    return { panes, frames }
-  }, [width, depth, floors, hasStorefront])
-
-  const accentMat = useMemo(
-    () => (accentColor ? new THREE.MeshLambertMaterial({ color: accentColor }) : null),
-    [accentColor],
-  )
+function MinimalistBuilding({ x, z, w, d, floors, accentColor = C.mint, roofStyle = 'flat', hasStorefront = false, hasBalcony = false, rotation = 0 }: BuildingProps) {
+  const h = floors * 2.8
+  const ww = Array.from({ length: floors }, (_, fi) => fi)
 
   return (
-    <group position={position} rotation={[0, rotationY, 0]}>
+    <group position={[x, 0, z]} rotation={[0, rotation, 0]}>
       {/* Main body */}
-      <mesh castShadow receiveShadow material={MAT.building} geometry={GEO.box}
-        scale={[width, height, depth]} position={[0, height / 2, 0]} />
+      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[w, h, d]} />
+        <meshLambertMaterial color={C.white} />
+      </mesh>
       {/* Base trim */}
-      <mesh material={MAT.trim} geometry={GEO.box}
-        scale={[width + 0.06, 0.18, depth + 0.06]} position={[0, 0.09, 0]} />
-      {/* Roof slab (overhang 0.2) */}
-      <mesh castShadow material={MAT.roof} geometry={GEO.box}
-        scale={[width + 0.4, 0.3, depth + 0.4]} position={[0, height + 0.15, 0]} />
-      {/* Roof details */}
-      {roofStyle === 1 && (
-        <group>
-          <mesh material={MAT.trim} geometry={GEO.box}
-            scale={[width + 0.4, 0.22, 0.12]} position={[0, height + 0.38, depth / 2 + 0.14]} />
-          <mesh material={MAT.trim} geometry={GEO.box}
-            scale={[width + 0.4, 0.22, 0.12]} position={[0, height + 0.38, -(depth / 2 + 0.14)]} />
-          <mesh material={MAT.trim} geometry={GEO.box}
-            scale={[0.12, 0.22, depth + 0.4]} position={[width / 2 + 0.14, height + 0.38, 0]} />
-          <mesh material={MAT.trim} geometry={GEO.box}
-            scale={[0.12, 0.22, depth + 0.4]} position={[-(width / 2 + 0.14), height + 0.38, 0]} />
-        </group>
+      <mesh position={[0, 0.12, 0]}>
+        <boxGeometry args={[w + 0.1, 0.24, d + 0.1]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Roof slab */}
+      <mesh position={[0, h + 0.18, 0]} castShadow>
+        <boxGeometry args={[w + 0.3, 0.3, d + 0.3]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Roof equipment box */}
+      {roofStyle === 'equipment' && (
+        <mesh position={[0, h + 0.5, 0]} castShadow>
+          <boxGeometry args={[w * 0.4, 0.5, d * 0.4]} />
+          <meshLambertMaterial color={C.lightGray} />
+        </mesh>
       )}
-      {roofStyle === 2 && (
-        <group>
-          <mesh castShadow material={MAT.dark} geometry={GEO.box}
-            scale={[0.8, 0.45, 0.6]} position={[width / 5, height + 0.52, -depth / 5]} />
-          <mesh material={MAT.trim} geometry={GEO.box}
-            scale={[0.3, 0.15, 0.3]} position={[-width / 4, height + 0.37, depth / 4]} />
-        </group>
+      {/* Parapet */}
+      {roofStyle === 'parapet' && (
+        <>
+          <mesh position={[0, h + 0.5, d / 2 + 0.1]}>
+            <boxGeometry args={[w + 0.3, 0.6, 0.2]} />
+            <meshLambertMaterial color={C.lightGray} />
+          </mesh>
+          <mesh position={[0, h + 0.5, -(d / 2 + 0.1)]}>
+            <boxGeometry args={[w + 0.3, 0.6, 0.2]} />
+            <meshLambertMaterial color={C.lightGray} />
+          </mesh>
+        </>
       )}
-
-      {/* Windows (instanced) */}
-      <InstancedGroup geometry={GEO.box} material={MAT.frame} matrices={frames} />
-      <InstancedGroup geometry={GEO.box} material={MAT.pane} matrices={panes} />
-
+      {/* Accent stripe */}
+      <mesh position={[0, h - 0.6, d / 2 + 0.01]}>
+        <boxGeometry args={[w, 0.22, 0.05]} />
+        <meshLambertMaterial color={accentColor} />
+      </mesh>
+      {/* Windows front face */}
+      {ww.map((fi) => {
+        const cols = Math.max(1, Math.floor(w / 2.2))
+        return Array.from({ length: cols }, (_, ci) => {
+          const wx = (ci - (cols - 1) / 2) * (w / cols)
+          const wy = fi * 2.8 + 1.5
+          return (
+            <group key={`${fi}-${ci}`}>
+              {/* Window frame */}
+              <mesh position={[wx, wy, d / 2 + 0.01]}>
+                <boxGeometry args={[0.75, 0.9, 0.06]} />
+                <meshLambertMaterial color={C.lightGray} />
+              </mesh>
+              {/* Glass */}
+              <mesh position={[wx, wy, d / 2 + 0.04]}>
+                <boxGeometry args={[0.58, 0.72, 0.04]} />
+                <meshLambertMaterial color={C.cyan} transparent opacity={0.85} />
+              </mesh>
+            </group>
+          )
+        })
+      })}
       {/* Storefront */}
       {hasStorefront && (
-        <group>
-          {/* Wide glass */}
-          <mesh material={MAT.pane} geometry={GEO.box}
-            scale={[width - 0.7, 0.7, 0.06]} position={[0, 0.5, depth / 2 + 0.03]} />
-          <mesh material={MAT.frame} geometry={GEO.box}
-            scale={[width - 0.55, 0.85, 0.04]} position={[0, 0.5, depth / 2 + 0.015]} />
-          {/* Awning */}
-          {accentMat && (
-            <mesh castShadow material={accentMat} geometry={GEO.box}
-              scale={[width - 0.3, 0.06, 0.55]} position={[0, 1.05, depth / 2 + 0.26]}
-              rotation={[-0.28, 0, 0]} />
-          )}
-          {/* Door */}
-          <mesh material={MAT.dark} geometry={GEO.box}
-            scale={[0.45, 0.75, 0.05]} position={[width / 2 - 0.55, 0.38, depth / 2 + 0.03]} />
-        </group>
+        <>
+          <mesh position={[0, 1.1, d / 2 + 0.02]}>
+            <boxGeometry args={[w * 0.7, 1.8, 0.07]} />
+            <meshLambertMaterial color={C.cyan} transparent opacity={0.8} />
+          </mesh>
+          <mesh position={[0, 2.3, d / 2 + 0.02]}>
+            <boxGeometry args={[w * 0.8, 0.5, 0.06]} />
+            <meshLambertMaterial color={accentColor} />
+          </mesh>
+        </>
       )}
-
-      {/* Accent sign (when no awning uses the accent) */}
-      {accentMat && !hasStorefront && (
-        <mesh material={accentMat} geometry={GEO.box}
-          scale={[0.7, 0.28, 0.06]} position={[0, height + 0.02, depth / 2 + 0.05]} />
+      {/* Balcony */}
+      {hasBalcony && floors > 1 && (
+        <mesh position={[0, 2.8 + 0.15, d / 2 + 0.5]}>
+          <boxGeometry args={[w * 0.6, 0.12, 1.0]} />
+          <meshLambertMaterial color={C.lightGray} />
+        </mesh>
       )}
-
-      {/* Balconies on upper floors (front face) */}
-      {hasBalcony &&
-        Array.from({ length: Math.max(0, floors - 1) }).map((_, i) => (
-          <group key={`bal${i}`} position={[0, (i + 1) * FLOOR_H - 0.35, depth / 2 + 0.25]}>
-            <mesh castShadow material={MAT.trim} geometry={GEO.box}
-              scale={[1.3, 0.06, 0.45]} position={[0, -0.03, 0]} />
-            <mesh material={MAT.trim} geometry={GEO.box}
-              scale={[1.3, 0.05, 0.05]} position={[0, 0.28, 0.2]} />
-            {[-0.6, 0, 0.6].map((bx) => (
-              <mesh key={bx} material={MAT.trim} geometry={GEO.box}
-                scale={[0.05, 0.32, 0.05]} position={[bx, 0.12, 0.2]} />
-            ))}
-          </group>
-        ))}
     </group>
   )
 }
 
-// ─── Trees (instanced) ────────────────────────────────────────────────────────
-function Trees({ positions }: { positions: [number, number][] }) {
-  const { trunks, lows, tops } = useMemo(() => {
-    const trunks: THREE.Matrix4[] = []
-    const lows: THREE.Matrix4[] = []
-    const tops: THREE.Matrix4[] = []
-    positions.forEach(([x, z], i) => {
-      const s = 0.9 + ((i * 37) % 5) * 0.06 // deterministic 0.9–1.14
-      const ry = ((i * 61) % 12) * (Math.PI / 6)
-      trunks.push(boxMatrix(x, 0.55 * s, z, s, s, s, ry))
-      lows.push(boxMatrix(x, 1.55 * s, z, s, s, s, ry))
-      tops.push(boxMatrix(x, 2.5 * s, z, s, s, s, ry))
-    })
-    return { trunks, lows, tops }
-  }, [positions])
+// ── Tree ──────────────────────────────────────────────────────────────────────
+function Tree({ x, z, s = 1 }: { x: number; z: number; s?: number }) {
   return (
-    <group>
-      <InstancedGroup geometry={GEO.trunk} material={MAT.trunk} matrices={trunks} />
-      <InstancedGroup geometry={GEO.coneLow} material={MAT.foliageLow} matrices={lows} />
-      <InstancedGroup geometry={GEO.coneTop} material={MAT.foliageTop} matrices={tops} />
+    <group position={[x, 0, z]} scale={[s, s, s]}>
+      <mesh position={[0, 0.55, 0]}>
+        <cylinderGeometry args={[0.14, 0.2, 1.1, 5]} />
+        <meshLambertMaterial color={C.trunk} />
+      </mesh>
+      <mesh position={[0, 1.9, 0]}>
+        <coneGeometry args={[1.1, 1.5, 6]} />
+        <meshLambertMaterial color={C.foliage1} />
+      </mesh>
+      <mesh position={[0, 2.9, 0]}>
+        <coneGeometry args={[0.75, 1.1, 6]} />
+        <meshLambertMaterial color={C.foliage2} />
+      </mesh>
+      <mesh position={[0, 3.6, 0]}>
+        <coneGeometry args={[0.42, 0.8, 5]} />
+        <meshLambertMaterial color={C.foliage1} />
+      </mesh>
     </group>
   )
 }
 
-// ─── Street light ─────────────────────────────────────────────────────────────
-function StreetLight({
-  position, armDir,
-}: {
-  position: [number, number, number]
-  /** Unit vector pointing from pole toward the road the arm reaches over */
-  armDir: [number, number]
-}) {
-  // Rotation so local +x (arm) points along armDir in the XZ plane
-  const ry = Math.atan2(-armDir[1], armDir[0])
+// ── Street lamp ───────────────────────────────────────────────────────────────
+function StreetLamp({ x, z, dir = 1 }: { x: number; z: number; dir?: number }) {
   return (
-    <group position={position} rotation={[0, ry, 0]}>
-      {/* Base */}
-      <mesh material={MAT.pole} geometry={GEO.planter}
-        scale={[0.5, 0.4, 0.5]} position={[0, 0.08, 0]} />
-      {/* Pole */}
-      <mesh castShadow material={MAT.pole} geometry={GEO.trunk}
-        scale={[0.5, 2.7, 0.5]} position={[0, 1.5, 0]} />
-      {/* Arm */}
-      <mesh material={MAT.pole} geometry={GEO.box}
-        scale={[0.9, 0.06, 0.06]} position={[0.45, 2.92, 0]} />
-      {/* Lamp head */}
-      <mesh material={MAT.lamp} geometry={GEO.sphere}
-        scale={[0.14, 0.14, 0.14]} position={[0.9, 2.84, 0]} />
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 1.9, 0]}>
+        <cylinderGeometry args={[0.07, 0.11, 3.8, 6]} />
+        <meshLambertMaterial color={C.lamp} />
+      </mesh>
+      <mesh position={[dir * 0.4, 3.9, 0]}>
+        <boxGeometry args={[0.8, 0.09, 0.09]} />
+        <meshLambertMaterial color={C.lamp} />
+      </mesh>
+      <mesh position={[dir * 0.82, 3.86, 0]}>
+        <sphereGeometry args={[0.19, 7, 6]} />
+        <meshLambertMaterial color="#F5E8B8" emissive="#F5E8B8" emissiveIntensity={0.55} />
+      </mesh>
     </group>
   )
 }
 
-// ─── Pedestrian NPC ───────────────────────────────────────────────────────────
-const NPC_COLORS = ['#E8923A', '#7BC47F', '#5B9FD4', '#E8534A']
-function NPC({
-  position, color, rotationY = 0,
-}: {
-  position: [number, number, number]
-  color: string
-  rotationY?: number
-}) {
-  const jacket = useMemo(
-    () => new THREE.MeshLambertMaterial({ color }),
-    [color],
-  )
+// ── NPC Pedestrian ────────────────────────────────────────────────────────────
+const NPC_COATS = ['#E8923A', '#7BC47F', '#5B9FD4', '#E8534A', '#B884D4', '#F4B87A']
+
+function NPC({ x, z, rot = 0, ci = 0 }: { x: number; z: number; rot?: number; ci?: number }) {
+  const coat = NPC_COATS[ci % NPC_COATS.length]
   return (
-    <group position={position} rotation={[0, rotationY, 0]} scale={0.38}>
+    <group position={[x, 0, z]} rotation={[0, rot, 0]} scale={[0.38, 0.38, 0.38]}>
       {/* Legs */}
-      <mesh material={MAT.dark} geometry={GEO.box}
-        scale={[0.13, 0.4, 0.13]} position={[-0.08, 0.2, 0]} />
-      <mesh material={MAT.dark} geometry={GEO.box}
-        scale={[0.13, 0.4, 0.13]} position={[0.08, 0.2, 0]} />
-      {/* Body (bright jacket) */}
-      <mesh castShadow material={jacket} geometry={GEO.capsule}
-        scale={[0.95, 0.9, 0.95]} position={[0, 0.75, 0]} />
+      <mesh position={[-0.14, 0.55, 0]}>
+        <boxGeometry args={[0.22, 1.1, 0.22]} />
+        <meshLambertMaterial color={C.dark} />
+      </mesh>
+      <mesh position={[0.14, 0.55, 0]}>
+        <boxGeometry args={[0.22, 1.1, 0.22]} />
+        <meshLambertMaterial color={C.dark} />
+      </mesh>
+      {/* Body */}
+      <mesh position={[0, 1.5, 0]}>
+        <boxGeometry args={[0.6, 0.9, 0.42]} />
+        <meshLambertMaterial color={coat} />
+      </mesh>
       {/* Head */}
-      <mesh material={MAT.skin} geometry={GEO.sphere}
-        scale={[0.22, 0.24, 0.22]} position={[0, 1.28, 0]} />
+      <mesh position={[0, 2.25, 0]}>
+        <sphereGeometry args={[0.32, 8, 7]} />
+        <meshLambertMaterial color="#F5CFA0" />
+      </mesh>
     </group>
   )
 }
 
-// ─── Small props ──────────────────────────────────────────────────────────────
-function Bench({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
+// ── Bench ──────────────────────────────────────────────────────────────────────
+function Bench({ x, z, rot = 0 }: { x: number; z: number; rot?: number }) {
   return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh castShadow material={MAT.trim} geometry={GEO.box}
-        scale={[1.2, 0.07, 0.38]} position={[0, 0.28, 0]} />
-      <mesh material={MAT.trim} geometry={GEO.box}
-        scale={[1.2, 0.3, 0.06]} position={[0, 0.45, -0.16]} />
-      <mesh material={MAT.dark} geometry={GEO.box}
-        scale={[0.08, 0.28, 0.32]} position={[-0.5, 0.14, 0]} />
-      <mesh material={MAT.dark} geometry={GEO.box}
-        scale={[0.08, 0.28, 0.32]} position={[0.5, 0.14, 0]} />
+    <group position={[x, 0, z]} rotation={[0, rot, 0]}>
+      <mesh position={[0, 0.38, 0]}>
+        <boxGeometry args={[1.4, 0.1, 0.42]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      <mesh position={[0, 0.65, -0.17]}>
+        <boxGeometry args={[1.4, 0.4, 0.09]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {[-0.5, 0.5].map((ox, i) => (
+        <mesh key={i} position={[ox, 0.18, 0]}>
+          <boxGeometry args={[0.09, 0.36, 0.42]} />
+          <meshLambertMaterial color={C.dark} />
+        </mesh>
+      ))}
     </group>
   )
 }
 
-function Planter({ position }: { position: [number, number, number] }) {
+// ── Planter ───────────────────────────────────────────────────────────────────
+function Planter({ x, z }: { x: number; z: number }) {
   return (
-    <group position={position}>
-      <mesh material={MAT.trim} geometry={GEO.planter} position={[0, 0.15, 0]} />
-      <mesh material={MAT.mint} geometry={GEO.sphere}
-        scale={[0.3, 0.18, 0.3]} position={[0, 0.38, 0]} />
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 0.25, 0]}>
+        <cylinderGeometry args={[0.35, 0.28, 0.5, 7]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      <mesh position={[0, 0.58, 0]}>
+        <sphereGeometry args={[0.38, 7, 6]} />
+        <meshLambertMaterial color={C.mint} />
+      </mesh>
     </group>
   )
 }
 
-// ─── Decorative building layout ───────────────────────────────────────────────
-// Blocks kept CLEAR: SPBU (-7,7), School (-21,-21), Library (21,-21), Science (21,21).
-// All positions stay ≥ ~3.5 units away from every road line (corridor ±2 + sidewalk 1.2).
-const BUILDINGS: MinimalistBuildingProps[] = [
-  // SW block (between x -28/-14, z 14/28) — 4 buildings
-  { position: [-23, 0, 19], width: 3, depth: 3, floors: 2, accentColor: COL.coral, hasStorefront: true, roofStyle: 1 },
-  { position: [-19, 0, 22.5], width: 2.5, depth: 2, floors: 1, accentColor: COL.yellow, roofStyle: 0 },
-  { position: [-19, 0, 19.5], width: 3, depth: 2.5, floors: 3, accentColor: COL.blue, hasBalcony: true, roofStyle: 2 },
-  { position: [-23.5, 0, 22.5], width: 2, depth: 2, floors: 2, roofStyle: 0 },
+// ── Traffic sign ──────────────────────────────────────────────────────────────
+function TrafficSign({ x, z, color = C.coral }: { x: number; z: number; color?: string }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 1.1, 0]}>
+        <cylinderGeometry args={[0.05, 0.06, 2.2, 5]} />
+        <meshLambertMaterial color={C.lamp} />
+      </mesh>
+      <mesh position={[0, 2.4, 0]}>
+        <boxGeometry args={[0.65, 0.42, 0.07]} />
+        <meshLambertMaterial color={color} />
+      </mesh>
+      <mesh position={[0, 2.4, 0.04]}>
+        <boxGeometry args={[0.5, 0.28, 0.04]} />
+        <meshLambertMaterial color={C.white} />
+      </mesh>
+    </group>
+  )
+}
 
-  // Mid-west strip (x -28/-14, z -14/0) — 3 buildings
-  { position: [-23, 0, -9], width: 3, depth: 2.5, floors: 2, roofStyle: 1 },
-  { position: [-18.5, 0, -4.5], width: 2.5, depth: 2, floors: 1, accentColor: COL.yellow, hasStorefront: true, roofStyle: 0 },
-  { position: [-19, 0, -9.5], width: 2, depth: 2, floors: 1, accentColor: COL.blue, roofStyle: 2 },
-
-  // Mid-west strip (x -28/-14, z 0/14) — 3 buildings
-  { position: [-23, 0, 9], width: 3, depth: 2.5, floors: 2, accentColor: COL.mint, hasBalcony: true, roofStyle: 0 },
-  { position: [-18.5, 0, 4.5], width: 2.5, depth: 2.5, floors: 1, roofStyle: 1 },
-  { position: [-19, 0, 9.5], width: 2, depth: 2, floors: 3, roofStyle: 2 },
-
-  // Mid-east strip (x 14/28, z -14/0) — 3 buildings
-  { position: [23, 0, -9], width: 3, depth: 3, floors: 1, accentColor: COL.blue, hasStorefront: true, roofStyle: 1 },
-  { position: [18.5, 0, -4.5], width: 2.5, depth: 2, floors: 2, roofStyle: 0 },
-  { position: [19, 0, -9.5], width: 2, depth: 2, floors: 1, accentColor: COL.yellow, roofStyle: 2 },
-
-  // Mid-east strip (x 14/28, z 0/14) — 3 buildings
-  { position: [23, 0, 9], width: 3, depth: 2.5, floors: 2, accentColor: COL.coral, hasBalcony: true, roofStyle: 2 },
-  { position: [18.5, 0, 4.5], width: 2.5, depth: 2, floors: 1, accentColor: COL.mint, hasStorefront: true, roofStyle: 1 },
-  { position: [19, 0, 9.5], width: 2, depth: 2.5, floors: 2, roofStyle: 0 },
-
-  // North mid-blocks (z -28/-14) — 2 + 2 buildings
-  { position: [-9, 0, -23], width: 3, depth: 3, floors: 2, roofStyle: 1 },
-  { position: [-5, 0, -19], width: 2.5, depth: 2, floors: 1, accentColor: COL.blue, roofStyle: 0 },
-  { position: [5, 0, -23], width: 3, depth: 2.5, floors: 2, hasBalcony: true, roofStyle: 0 },
-  { position: [9, 0, -19], width: 2, depth: 2, floors: 1, accentColor: COL.yellow, hasStorefront: true, roofStyle: 2 },
-
-  // South mid-blocks (z 14/28) — 2 + 2 buildings
-  { position: [-5, 0, 23], width: 3, depth: 2.5, floors: 1, roofStyle: 1 },
-  { position: [-9, 0, 19], width: 2.5, depth: 2, floors: 2, roofStyle: 2 },
-  { position: [5, 0, 23], width: 3, depth: 2.5, floors: 2, accentColor: COL.coral, roofStyle: 1 },
-  { position: [9, 0, 19.5], width: 2, depth: 2, floors: 1, roofStyle: 0 },
-
-  // Inner NW block — 2 small
-  { position: [-9, 0, -9], width: 2.5, depth: 2, floors: 1, roofStyle: 0 },
-  { position: [-5, 0, -5], width: 2, depth: 1.5, floors: 2, roofStyle: 2 },
-
-  // Inner NE block — 2 small
-  { position: [9, 0, -9], width: 2.5, depth: 2, floors: 2, roofStyle: 1 },
-  { position: [5, 0, -4.5], width: 2, depth: 2, floors: 1, accentColor: COL.blue, roofStyle: 0 },
-
-  // Inner SE block — 1 (SPBU occupies the SW twin at (-7,7))
-  { position: [8.5, 0, 8.5], width: 2.5, depth: 2, floors: 1, roofStyle: 1 },
-]
-
-// Trees: on sidewalk strips flanking roads, never inside road corridors.
-const TREE_POSITIONS: [number, number][] = [
-  // West side of the x = -14 road (sidewalk fringe), mid-block z values
-  [-17.4, -16.5], [-17.4, -11.5], [-17.4, 11.5], [-17.4, 16.5],
-  // East side of the x = -14 road
-  [-10.6, -19.5], [-10.6, -10], [-10.6, 10], [-10.6, 16.8],
-  // Flanking the x = 0 road
-  [-3.4, -22], [-3.4, 20], [3.4, -19.5], [3.4, 20],
-  // Along horizontal road z = 0 (sides ±3.4), mid-block x
-  [-7, -3.4], [-10, 3.4], [7, -3.4], [7, 3.4],
-  // Near outer corner blocks
-  [-24, -24], [24, 24],
-]
-
-// ─── Main component ───────────────────────────────────────────────────────────
-export default function CityGround() {
+// ── Hospital building ─────────────────────────────────────────────────────────
+function HospitalBuilding() {
   return (
     <group>
-      {/* Ground base */}
-      <mesh receiveShadow material={MAT.ground} geometry={GEO.box}
-        scale={[92, 0.2, 92]} position={[0, -0.1, 0]} />
-
-      {/* Roads */}
-      {ROAD_LINES.map((line) => (
-        <RoadLine key={`h${line}`} line={line} axis="z" />
+      <mesh position={[0, 3.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[9, 7, 7]} />
+        <meshLambertMaterial color={C.white} />
+      </mesh>
+      <mesh position={[0, 7.2, 0]}>
+        <boxGeometry args={[9.3, 0.4, 7.3]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Blue accent stripe */}
+      <mesh position={[0, 5.5, 3.52]}>
+        <boxGeometry args={[9, 0.35, 0.08]} />
+        <meshLambertMaterial color={C.blue} />
+      </mesh>
+      {/* Cross sign */}
+      <mesh position={[0, 4.5, 3.6]}>
+        <boxGeometry args={[1.1, 0.32, 0.1]} />
+        <meshLambertMaterial color="#E44" />
+      </mesh>
+      <mesh position={[0, 4.5, 3.6]}>
+        <boxGeometry args={[0.32, 1.1, 0.1]} />
+        <meshLambertMaterial color="#E44" />
+      </mesh>
+      {/* Windows */}
+      {[[-3, 2, 3.52], [-1, 2, 3.52], [1, 2, 3.52], [3, 2, 3.52],
+        [-3, 5, 3.52], [-1, 5, 3.52], [1, 5, 3.52], [3, 5, 3.52]].map(([wx, wy, wz], i) => (
+        <group key={i}>
+          <mesh position={[wx, wy, wz]}>
+            <boxGeometry args={[0.9, 1.0, 0.07]} />
+            <meshLambertMaterial color={C.lightGray} />
+          </mesh>
+          <mesh position={[wx, wy, wz + 0.04]}>
+            <boxGeometry args={[0.68, 0.78, 0.05]} />
+            <meshLambertMaterial color={C.cyan} transparent opacity={0.85} />
+          </mesh>
+        </group>
       ))}
-      {ROAD_LINES.map((line) => (
-        <RoadLine key={`v${line}`} line={line} axis="x" />
+      {/* Entrance */}
+      <mesh position={[0, 1.3, 3.55]}>
+        <boxGeometry args={[2.4, 2.6, 0.1]} />
+        <meshLambertMaterial color={C.cyan} transparent opacity={0.8} />
+      </mesh>
+      {/* Helipad on roof */}
+      <mesh position={[0, 7.45, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[2.0, 16]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      <mesh position={[0, 7.46, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[1.7, 2.0, 16]} />
+        <meshLambertMaterial color={C.yellow} />
+      </mesh>
+    </group>
+  )
+}
+
+// ── Museum building ───────────────────────────────────────────────────────────
+function MuseumBuilding() {
+  return (
+    <group>
+      <mesh position={[0, 4.0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[11, 8, 8]} />
+        <meshLambertMaterial color={C.white} />
+      </mesh>
+      {/* Grand columns */}
+      {[-4, -2, 0, 2, 4].map((cx, i) => (
+        <mesh key={i} position={[cx, 2.5, 4.1]} castShadow>
+          <cylinderGeometry args={[0.22, 0.28, 5, 8]} />
+          <meshLambertMaterial color={C.lightGray} />
+        </mesh>
+      ))}
+      {/* Pediment */}
+      <mesh position={[0, 8.5, 0]}>
+        <boxGeometry args={[11.4, 0.5, 8.4]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      <mesh position={[0, 9.3, 0]}>
+        <coneGeometry args={[6.5, 1.8, 4]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Yellow accent */}
+      <mesh position={[0, 7.5, 4.02]}>
+        <boxGeometry args={[7, 0.35, 0.08]} />
+        <meshLambertMaterial color={C.yellow} />
+      </mesh>
+      {/* Entrance steps */}
+      {[0.1, 0.35, 0.6].map((sy, i) => (
+        <mesh key={i} position={[0, sy, 4.2 + i * 0.4]}>
+          <boxGeometry args={[4, 0.25, 0.8]} />
+          <meshLambertMaterial color={C.lightGray} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+// ── Mall building ──────────────────────────────────────────────────────────────
+function MallBuilding() {
+  return (
+    <group>
+      <mesh position={[0, 3.0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[10, 6, 8]} />
+        <meshLambertMaterial color={C.white} />
+      </mesh>
+      {/* Coral storefront band */}
+      <mesh position={[0, 1.5, 4.02]}>
+        <boxGeometry args={[10, 2.5, 0.1]} />
+        <meshLambertMaterial color="#FAE0D0" />
+      </mesh>
+      {/* Glass panels */}
+      {[-3.5, -1.2, 1.2, 3.5].map((gx, i) => (
+        <mesh key={i} position={[gx, 1.5, 4.08]}>
+          <boxGeometry args={[1.8, 2.2, 0.06]} />
+          <meshLambertMaterial color={C.cyan} transparent opacity={0.82} />
+        </mesh>
+      ))}
+      {/* Sign */}
+      <mesh position={[0, 5.2, 4.02]}>
+        <boxGeometry args={[7, 0.7, 0.1]} />
+        <meshLambertMaterial color={C.coral} />
+      </mesh>
+      <mesh position={[0, 6.2, 0]}>
+        <boxGeometry args={[10.3, 0.4, 8.3]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+    </group>
+  )
+}
+
+// ── Stadium building ──────────────────────────────────────────────────────────
+function StadiumBuilding() {
+  return (
+    <group>
+      <mesh position={[0, 1.5, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[6, 7, 3, 12]} />
+        <meshLambertMaterial color={C.white} />
+      </mesh>
+      <mesh position={[0, 3.2, 0]}>
+        <cylinderGeometry args={[6.2, 6.2, 0.4, 12]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Roof overhang */}
+      <mesh position={[0, 3.8, 0]}>
+        <torusGeometry args={[6.0, 0.5, 5, 12]} />
+        <meshLambertMaterial color={C.blue} />
+      </mesh>
+      {/* Entrance arches */}
+      {[0, 1, 2, 3].map((i) => {
+        const a = (i / 4) * Math.PI * 2
+        return (
+          <mesh key={i} position={[Math.cos(a) * 7, 1.5, Math.sin(a) * 7]}>
+            <boxGeometry args={[1.5, 3, 0.4]} />
+            <meshLambertMaterial color={C.lightGray} />
+          </mesh>
+        )
+      })}
+    </group>
+  )
+}
+
+// ── Police station ────────────────────────────────────────────────────────────
+function PoliceBuilding() {
+  return (
+    <group>
+      <mesh position={[0, 2.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[7, 5, 5]} />
+        <meshLambertMaterial color={C.white} />
+      </mesh>
+      <mesh position={[0, 5.2, 0]}>
+        <boxGeometry args={[7.3, 0.4, 5.3]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Blue stripe */}
+      <mesh position={[0, 3.8, 2.52]}>
+        <boxGeometry args={[7, 0.3, 0.07]} />
+        <meshLambertMaterial color={C.blue} />
+      </mesh>
+      {/* Sign */}
+      <mesh position={[0, 2.8, 2.6]}>
+        <boxGeometry args={[3, 0.55, 0.08]} />
+        <meshLambertMaterial color={C.blue} />
+      </mesh>
+      {/* Entrance */}
+      <mesh position={[0, 1.3, 2.56]}>
+        <boxGeometry args={[2, 2.5, 0.08]} />
+        <meshLambertMaterial color={C.cyan} transparent opacity={0.82} />
+      </mesh>
+    </group>
+  )
+}
+
+// ── Post office ───────────────────────────────────────────────────────────────
+function PostBuilding() {
+  return (
+    <group>
+      <mesh position={[0, 2.0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[6, 4, 5]} />
+        <meshLambertMaterial color={C.white} />
+      </mesh>
+      <mesh position={[0, 4.2, 0]}>
+        <boxGeometry args={[6.3, 0.4, 5.3]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Orange/yellow accent */}
+      <mesh position={[0, 3.2, 2.52]}>
+        <boxGeometry args={[6, 0.3, 0.07]} />
+        <meshLambertMaterial color={C.yellow} />
+      </mesh>
+      <mesh position={[0, 2.4, 2.6]}>
+        <boxGeometry args={[2.5, 0.5, 0.08]} />
+        <meshLambertMaterial color="#F4B87A" />
+      </mesh>
+      <mesh position={[0, 1.3, 2.56]}>
+        <boxGeometry args={[2, 2.5, 0.08]} />
+        <meshLambertMaterial color={C.cyan} transparent opacity={0.8} />
+      </mesh>
+    </group>
+  )
+}
+
+// ── Grass patch ───────────────────────────────────────────────────────────────
+function GrassPatch({ x, z, w, d }: { x: number; z: number; w: number; d: number }) {
+  return (
+    <mesh position={[x, 0.01, z]} receiveShadow>
+      <boxGeometry args={[w, 0.06, d]} />
+      <meshLambertMaterial color={C.grass} />
+    </mesh>
+  )
+}
+
+// ── Fountain ──────────────────────────────────────────────────────────────────
+function Fountain({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]}>
+      {/* Basin */}
+      <mesh position={[0, 0.2, 0]}>
+        <cylinderGeometry args={[2.0, 2.2, 0.4, 10]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Water */}
+      <mesh position={[0, 0.38, 0]}>
+        <cylinderGeometry args={[1.75, 1.75, 0.08, 10]} />
+        <meshLambertMaterial color={C.cyan} transparent opacity={0.75} />
+      </mesh>
+      {/* Center pillar */}
+      <mesh position={[0, 0.9, 0]}>
+        <cylinderGeometry args={[0.18, 0.22, 1.2, 7]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+      {/* Top bowl */}
+      <mesh position={[0, 1.6, 0]}>
+        <cylinderGeometry args={[0.6, 0.65, 0.3, 8]} />
+        <meshLambertMaterial color={C.lightGray} />
+      </mesh>
+    </group>
+  )
+}
+
+// ── Main CityGround ───────────────────────────────────────────────────────────
+export default function CityGround() {
+  const RL = ROAD_LINES  // [-42,-28,-14,0,14,28,42]
+
+  // Build all road segments
+  const roads = useMemo(() => {
+    const segs: { from: [number, number]; to: [number, number] }[] = []
+    const lim = RL[RL.length - 1] + 2
+    for (const l of RL) {
+      segs.push({ from: [-lim, l], to: [lim, l] })   // horizontal
+      segs.push({ from: [l, -lim], to: [l, lim] })   // vertical
+    }
+    return segs
+  }, [])
+
+  return (
+    <group>
+      {/* ── Ground plane ── */}
+      <mesh receiveShadow position={[0, -0.12, 0]}>
+        <boxGeometry args={[110, 0.24, 110]} />
+        <meshLambertMaterial color={C.ground} />
+      </mesh>
+
+      {/* ── Roads ── */}
+      {roads.map((r, i) => (
+        <RoadSegment key={i} from={r.from} to={r.to} />
       ))}
 
-      {/* Intersections + markings */}
-      <IntersectionPads />
-      <ZebraCrossings />
-      <CenterDashes />
-
-      {/* Buildings */}
-      {BUILDINGS.map((b, i) => (
-        <MinimalistBuilding key={i} {...b} />
+      {/* ── Intersections ── */}
+      {RL.flatMap((z) => RL.map((x) => ({ x, z }))).map(({ x, z }, i) => (
+        <Intersection key={i} x={x} z={z} />
       ))}
 
-      {/* Trees */}
-      <Trees positions={TREE_POSITIONS} />
+      {/* ── Grass patches between roads ── */}
+      {/* Inner blocks */}
+      {[
+        [-21, -21], [21, -21], [-21, 21],  // near destinations
+        [-35, 0], [35, 0], [0, -35], [0, 35],
+        [-35, 21], [-35, -21], [35, 21], [35, -21],
+        [-21, -35], [21, -35], [-21, 35], [21, 35],
+      ].map(([x, z], i) => (
+        <GrassPatch key={i} x={x} z={z} w={9} d={9} />
+      ))}
+      {/* Outer corners */}
+      {[[-35, -35], [35, -35], [-35, 35], [35, 35]].map(([x, z], i) => (
+        <GrassPatch key={`gc${i}`} x={x} z={z} w={10} d={10} />
+      ))}
 
-      {/* Street lights along major roads, every ~14 units */}
-      {[-14, 0, 14].flatMap((lz) =>
-        [-21, -7, 7, 21].map((x) => (
-          <StreetLight key={`lh${lz}:${x}`} position={[x, 0.08, lz - 2.7]} armDir={[0, 1]} />
-        )),
-      )}
-      {[-14, 0, 14].flatMap((lx) =>
-        [-21, -7, 7, 21].map((z) => (
-          <StreetLight key={`lv${lx}:${z}`} position={[lx - 2.7, 0.08, z]} armDir={[1, 0]} />
-        )),
-      )}
+      {/* ── DESTINATION buildings (positioned by Destinations.tsx) ── */}
+      {/* Just grass padding — actual buildings rendered separately */}
 
-      {/* Pedestrians on sidewalks near intersections */}
-      <NPC position={[-3.4, 0.08, -3.4]} color={NPC_COLORS[0]} rotationY={0.6} />
-      <NPC position={[3.4, 0.08, 3.4]} color={NPC_COLORS[1]} rotationY={2.4} />
-      <NPC position={[-10.6, 0.08, 5]} color={NPC_COLORS[2]} rotationY={1.1} />
-      <NPC position={[10.6, 0.08, -5]} color={NPC_COLORS[3]} rotationY={3.6} />
-      <NPC position={[-17.6, 0.08, 7.5]} color={NPC_COLORS[0]} rotationY={0.2} />
-      <NPC position={[17.6, 0.08, -7.5]} color={NPC_COLORS[1]} rotationY={2.9} />
-      <NPC position={[5, 0.08, -10.6]} color={NPC_COLORS[3]} rotationY={1.8} />
-      <NPC position={[3.4, 0.08, 17.6]} color={NPC_COLORS[2]} rotationY={4.4} />
+      {/* ── Special buildings ── */}
+      {/* Hospital at (-35, -35) */}
+      <group position={[-35, 0, -35]}>
+        <HospitalBuilding />
+      </group>
+      {/* Museum at (35, -35) */}
+      <group position={[35, 0, -35]}>
+        <MuseumBuilding />
+      </group>
+      {/* Mall at (-35, 35) */}
+      <group position={[-35, 0, 35]}>
+        <MallBuilding />
+      </group>
+      {/* Stadium at (35, 35) */}
+      <group position={[35, 0, 35]}>
+        <StadiumBuilding />
+      </group>
+      {/* Police at (-35, 7) */}
+      <group position={[-35, 0, 7]}>
+        <PoliceBuilding />
+      </group>
+      {/* Post office at (7, 35) */}
+      <group position={[7, 0, 35]}>
+        <PostBuilding />
+      </group>
 
-      {/* Benches & planters */}
-      <Bench position={[10.5, 0.08, 3]} rotationY={-Math.PI / 2} />
-      <Bench position={[-10.5, 0.08, -3]} rotationY={Math.PI / 2} />
-      <Bench position={[4, 0.08, 10.5]} rotationY={Math.PI} />
-      <Bench position={[-4, 0.08, -10.5]} />
-      <Bench position={[16.8, 0.08, -3]} rotationY={-Math.PI / 2} />
-      <Planter position={[10.5, 0.08, 4.6]} />
-      <Planter position={[-10.5, 0.08, -4.6]} />
-      <Planter position={[3, 0.08, 10.5]} />
-      <Planter position={[-3, 0.08, -10.5]} />
-      <Planter position={[19.6, 0.08, 3]} />
-      <Planter position={[-19.6, 0.08, -3]} />
+      {/* ── Decorative buildings ── */}
+      {/* NW mid */}
+      <MinimalistBuilding x={-21} z={-7} w={4} d={4} floors={2} accentColor={C.blue} hasStorefront />
+      <MinimalistBuilding x={-21} z={7} w={5} d={3.5} floors={3} accentColor={C.mint} roofStyle="parapet" />
+      <MinimalistBuilding x={-21} z={-35} w={4} d={4} floors={2} accentColor={C.coral} hasBalcony />
+      <MinimalistBuilding x={-28} z={-21} w={3.5} d={3.5} floors={1} accentColor={C.yellow} hasStorefront />
+
+      {/* NE mid */}
+      <MinimalistBuilding x={21} z={-7} w={4} d={4} floors={2} accentColor={C.coral} hasStorefront />
+      <MinimalistBuilding x={21} z={7} w={5} d={3.5} floors={3} accentColor={C.blue} roofStyle="equipment" />
+      <MinimalistBuilding x={21} z={-35} w={4} d={3.5} floors={2} accentColor={C.mint} hasBalcony />
+      <MinimalistBuilding x={28} z={-21} w={3.5} d={3.5} floors={1} accentColor={C.coral} hasStorefront />
+
+      {/* SW mid */}
+      <MinimalistBuilding x={-21} z={21} w={4} d={4} floors={2} accentColor={C.yellow} hasStorefront />
+      <MinimalistBuilding x={-7} z={21} w={4} d={4} floors={1} accentColor={C.mint} hasStorefront />
+      <MinimalistBuilding x={-21} z={35} w={4} d={4} floors={3} accentColor={C.blue} roofStyle="parapet" />
+
+      {/* SE mid */}
+      <MinimalistBuilding x={7} z={21} w={4} d={4} floors={1} accentColor={C.coral} hasStorefront />
+      <MinimalistBuilding x={21} z={35} w={4} d={4} floors={2} accentColor={C.yellow} hasBalcony />
+      <MinimalistBuilding x={35} z={21} w={4} d={3.5} floors={2} accentColor={C.mint} hasStorefront />
+
+      {/* Inner blocks */}
+      <MinimalistBuilding x={-7} z={-7} w={3.5} d={3.5} floors={1} accentColor={C.blue} hasStorefront />
+      <MinimalistBuilding x={7} z={-7} w={3.5} d={3.5} floors={2} accentColor={C.coral} roofStyle="equipment" />
+      <MinimalistBuilding x={7} z={7} w={3.5} d={3.5} floors={1} accentColor={C.mint} hasStorefront />
+
+      {/* Far outer blocks */}
+      <MinimalistBuilding x={-35} z={-7} w={4} d={4} floors={2} accentColor={C.blue} />
+      <MinimalistBuilding x={35} z={7} w={4} d={4} floors={2} accentColor={C.coral} />
+      <MinimalistBuilding x={-7} z={-21} w={3.5} d={4} floors={2} accentColor={C.yellow} hasStorefront />
+      <MinimalistBuilding x={7} z={-21} w={3.5} d={4} floors={3} accentColor={C.mint} roofStyle="parapet" />
+      <MinimalistBuilding x={-7} z={21} w={4} d={3.5} floors={1} accentColor={C.coral} hasStorefront />
+      <MinimalistBuilding x={7} z={21} w={3.5} d={3.5} floors={2} accentColor={C.blue} />
+      <MinimalistBuilding x={-42} z={-21} w={4} d={4} floors={2} accentColor={C.mint} />
+      <MinimalistBuilding x={42} z={-21} w={4} d={4} floors={3} accentColor={C.coral} roofStyle="parapet" />
+      <MinimalistBuilding x={-42} z={21} w={4} d={4} floors={2} accentColor={C.yellow} hasStorefront />
+      <MinimalistBuilding x={42} z={21} w={4} d={4} floors={2} accentColor={C.blue} />
+      <MinimalistBuilding x={-21} z={-42} w={4} d={4} floors={1} accentColor={C.coral} hasStorefront />
+      <MinimalistBuilding x={21} z={-42} w={4} d={4} floors={2} accentColor={C.mint} />
+      <MinimalistBuilding x={-21} z={42} w={4} d={4} floors={2} accentColor={C.yellow} />
+      <MinimalistBuilding x={21} z={42} w={4} d={4} floors={1} accentColor={C.blue} hasStorefront />
+
+      {/* ── Trees (spread across the expanded city) ── */}
+      {[
+        // Near inner roads
+        [-11, -11], [11, -11], [-11, 11], [11, 11],
+        // Along outer blocks
+        [-24, -5], [-24, 5], [24, -5], [24, 5],
+        [-5, -24], [5, -24], [-5, 24], [5, 24],
+        // Far blocks
+        [-38, -5], [38, -5], [-38, 5], [38, 5],
+        [-5, -38], [5, -38], [-5, 38], [5, 38],
+        [-38, -24], [38, -24], [-38, 24], [38, 24],
+        [-24, -38], [24, -38], [-24, 38], [24, 38],
+        // Corner areas
+        [-11, -38], [11, -38], [-11, 38], [11, 38],
+        [-38, -11], [38, -11], [-38, 11], [38, 11],
+        // Near center park
+        [-4, -38], [4, -38], [0, -40],
+      ].map(([x, z], i) => (
+        <Tree key={i} x={x} z={z} s={0.85 + (i % 3) * 0.1} />
+      ))}
+
+      {/* ── Street lamps ── */}
+      {[
+        // Center roads
+        [-2, -10], [2, -10], [-2, 10], [2, 10],
+        [-10, -2], [-10, 2], [10, -2], [10, 2],
+        // -14/+14 roads
+        [-2, -24], [2, -24], [-2, 24], [2, 24],
+        [-24, -2], [-24, 2], [24, -2], [24, 2],
+        // -28/+28 roads
+        [-2, -38], [2, -38], [-2, 38], [2, 38],
+        [-38, -2], [-38, 2], [38, -2], [38, 2],
+        // ±42 roads
+        [-2, -44], [2, -44], [-2, 44], [2, 44],
+        [-44, -2], [-44, 2], [44, -2], [44, 2],
+      ].map(([x, z], i) => (
+        <StreetLamp key={i} x={x} z={z} dir={x < 0 ? 1 : -1} />
+      ))}
+
+      {/* ── Traffic signs ── */}
+      {[
+        [-3.5, -12], [3.5, -12], [-3.5, 12], [3.5, 12],
+        [-12, -3.5], [-12, 3.5], [12, -3.5], [12, 3.5],
+      ].map(([x, z], i) => (
+        <TrafficSign key={i} x={x} z={z} color={i % 2 === 0 ? C.blue : C.coral} />
+      ))}
+
+      {/* ── NPCs (pedestrians) ── */}
+      {[
+        { x: -5, z: -3, rot: 0.3, ci: 0 },
+        { x: 5, z: 3, rot: -0.5, ci: 1 },
+        { x: 3, z: -5, rot: 1.0, ci: 2 },
+        { x: -8, z: -1, rot: 2.5, ci: 3 },
+        { x: 9, z: 9, rot: 0.8, ci: 4 },
+        { x: -24, z: -1, rot: -0.2, ci: 5 },
+        { x: 24, z: 1, rot: 1.5, ci: 0 },
+        { x: 1, z: -24, rot: 0.6, ci: 1 },
+        { x: -1, z: 24, rot: 2.0, ci: 2 },
+        { x: -24, z: -15, rot: -0.8, ci: 3 },
+        { x: 24, z: -15, rot: 0.4, ci: 4 },
+      ].map((p, i) => (
+        <NPC key={i} {...p} />
+      ))}
+
+      {/* ── Benches ── */}
+      {[
+        [-5, -12], [5, -12], [-5, 12], [5, 12],
+        [-12, -5], [-12, 5], [12, -5], [12, 5],
+        [-26, -3], [26, -3], [-3, -26], [-3, 26],
+      ].map(([x, z], i) => (
+        <Bench key={i} x={x} z={z} rot={(i % 4) * Math.PI / 2} />
+      ))}
+
+      {/* ── Planters ── */}
+      {[
+        [-4, -12], [4, -12], [-4, 12], [4, 12],
+        [-12, -4], [-12, 4], [12, -4], [12, 4],
+        [-26, 7], [26, 7], [7, -26], [7, 26],
+        [-40, -7], [40, -7], [-7, -40], [7, -40],
+      ].map(([x, z], i) => (
+        <Planter key={i} x={x} z={z} />
+      ))}
+
+      {/* ── Fountains ── */}
+      <Fountain x={0} z={-35} />
+      <Fountain x={-35} z={21} />
+
     </group>
   )
 }

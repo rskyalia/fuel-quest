@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { Fuel, CheckCircle, XCircle, Lightbulb } from 'lucide-react'
 import { useGameStore, FUEL_REWARD } from '../../store/gameStore'
 import { sfx } from '../../systems/audio'
 
@@ -155,7 +156,7 @@ export default function QuizModal() {
             <div className="px-6 pb-6 animate-fadeIn">
               {result === 'correct' ? (
                 <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(168,205,187,0.18)', border: '1.5px solid #A8CDBB40' }}>
-                  <p className="text-2xl mb-1">🎉</p>
+                  <CheckCircle size={28} color="#A8CDBB" strokeWidth={2} style={{ display: 'block', margin: '0 auto 6px' }} />
                   <p className="font-black" style={{ color: '#48545A' }}>
                     Jawaban Benar! +{FUEL_REWARD} Bensin &amp; +10 XP
                   </p>
@@ -165,7 +166,7 @@ export default function QuizModal() {
                 </div>
               ) : (
                 <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(232,140,135,0.15)', border: '1.5px solid #E88C8740' }}>
-                  <p className="text-2xl mb-1">😥</p>
+                  <XCircle size={28} color="#E88C87" strokeWidth={2} style={{ display: 'block', margin: '0 auto 6px' }} />
                   <p className="font-black" style={{ color: '#48545A' }}>
                     Jawabanmu belum tepat!
                   </p>
@@ -179,9 +180,9 @@ export default function QuizModal() {
                 <button
                   onClick={() => setShowExplanation(true)}
                   className="mt-3 w-full py-2 rounded-xl text-sm font-semibold transition-colors"
-                  style={{ color: '#7A9099', background: 'rgba(248,249,248,0.8)' }}
+                  style={{ color: '#7A9099', background: 'rgba(248,249,248,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
                 >
-                  💡 Lihat Penjelasan
+                  <Lightbulb size={13} color="#F6D982" strokeWidth={2.5} /> Lihat Penjelasan
                 </button>
               ) : (
                 <div

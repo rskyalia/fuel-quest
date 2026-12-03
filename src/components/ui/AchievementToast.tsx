@@ -1,7 +1,19 @@
 import React, { useEffect } from 'react'
+import { Car, Brain, Fuel, Map, Navigation, Award } from 'lucide-react'
+import type { FC, SVGProps } from 'react'
 import { useGameStore } from '../../store/gameStore'
 import { ACHIEVEMENTS } from '../../data/missions'
 import { sfx } from '../../systems/audio'
+
+type LIcon = FC<{ size?: number; color?: string; strokeWidth?: number } & SVGProps<SVGSVGElement>>
+
+const ICON_MAP: Record<string, LIcon> = {
+  car:        Car        as LIcon,
+  brain:      Brain      as LIcon,
+  fuel:       Fuel       as LIcon,
+  map:        Map        as LIcon,
+  navigation: Navigation as LIcon,
+}
 
 export default function AchievementToast() {
   const showAchievement  = useGameStore((s) => s.showAchievement)
@@ -21,22 +33,32 @@ export default function AchievementToast() {
 
   if (!achievement) return null
 
+  const Icon = (ICON_MAP[achievement.icon] ?? Award) as LIcon
+
   return (
     <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 animate-scaleIn pointer-events-none">
       <div
-        className="rounded-2xl shadow-2xl px-5 py-3 flex items-center gap-3"
         style={{
           background: 'rgba(255,255,255,0.97)',
           border: '1.5px solid rgba(246,217,130,0.6)',
+          borderRadius: 14,
+          padding: '10px 16px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
           boxShadow: '0 8px 32px rgba(0,0,0,0.12), 0 0 0 4px rgba(246,217,130,0.15)',
+          fontFamily: 'Nunito, sans-serif',
         }}
       >
-        <span className="text-3xl">{achievement.icon}</span>
-        <div>
-          <p className="text-xs font-black" style={{ color: '#C4932A' }}>🏆 Pencapaian Terbuka!</p>
-          <p className="font-black text-sm" style={{ color: '#48545A' }}>{achievement.name}</p>
-          <p className="text-xs" style={{ color: '#7A9099' }}>{achievement.description}</p>
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(246,217,130,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon size={18} color="#C4932A" strokeWidth={2.5} />
         </div>
+        <div>
+          <p style={{ fontSize: 10, fontWeight: 900, color: '#C4932A' }}>Pencapaian Terbuka!</p>
+          <p style={{ fontSize: 13, fontWeight: 900, color: '#48545A' }}>{achievement.name}</p>
+          <p style={{ fontSize: 10, color: '#7A9099' }}>{achievement.description}</p>
+        </div>
+        <Award size={16} color="#F6D982" strokeWidth={2} />
       </div>
     </div>
   )

@@ -5,6 +5,8 @@ import GasStation from './GasStation'
 import Destinations from './Destinations'
 import IsometricCamera from './IsometricCamera'
 import PlayerCar from '../vehicle/PlayerCar'
+import NavigationArrows from './NavigationArrows'
+import BuildingLabels from './BuildingLabels'
 import { useGameStore } from '../../store/gameStore'
 
 // ── Lighting tuned for white minimalist city ──────────────────────────────────
@@ -111,10 +113,12 @@ export default function GameScene() {
         <CityGround />
         <GasStation />
         <Destinations />
+        <BuildingLabels />
 
         {gameState !== 'MAIN_MENU' && (
           <>
             <PlayerCar />
+            <NavigationArrows />
             <IsometricCamera />
           </>
         )}
