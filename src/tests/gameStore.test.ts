@@ -186,7 +186,7 @@ describe('Mission system (TEST 7)', () => {
 
     // Cannot complete from MAIN_MENU-ish states — currently PLAYING, so it works
     s.completeMission()
-    let st = useGameStore.getState()
+    const st = useGameStore.getState()
     expect(st.gameState).toBe('MISSION_COMPLETE')
     expect(st.missions[0].completed).toBe(true)
     expect(st.missions[1].active).toBe(true)
@@ -212,5 +212,16 @@ describe('Mission system (TEST 7)', () => {
     expect(st.missions[0].active).toBe(true)
     expect(st.fuel).toBe(60)
     expect(st.progress.xp).toBe(0)
+  })
+
+  it('triggers collision game over and allows restart via startGame', () => {
+    const s = useGameStore.getState()
+    s.triggerCrash()
+    expect(useGameStore.getState().gameState).toBe('BREAKDOWN')
+    expect(useGameStore.getState().breakdownReason).toBe('collision')
+
+    useGameStore.getState().startGame()
+    expect(useGameStore.getState().gameState).toBe('PLAYING')
+    expect(useGameStore.getState().breakdownReason).toBeNull()
   })
 })

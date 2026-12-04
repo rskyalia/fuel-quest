@@ -1,16 +1,73 @@
 import { create } from 'zustand'
-import type { GameState, PlayerProgress, GameSettings, Question, Mission } from '../types'
+import type {
+  GameState,
+  PlayerProgress,
+  GameSettings,
+  Question,
+  Mission,
+  FeedbackNotification,
+} from '../types'
 import { INITIAL_MISSIONS } from '../data/missions'
-import { getRandomQuestion } from '../data/questions'
+import { pickNextQuestion, questionRepository } from '../systems/questionStorage'
+import { resetVehicleRuntimeState } from '../systems/vehicleState'
+import { saveAttempt } from '../systems/learningAnalytics'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 export const MAX_FUEL = 100
 export const INITIAL_FUEL = 60
 export const FUEL_REWARD = 30
-export const FUEL_CONSUMPTION_RATE = 0.012 // fuel per world-unit driven
+export const FUEL_CONSUMPTION_RATE = 0.18 // fuel per world-unit driven (reduced so focus is on quiz)
+export const FUEL_PENALTY_COLLISION = 10 // 10% fuel loss on collision
 
-export type BreakdownReason = 'wrong_answer' | 'out_of_fuel' | null
+const SETTINGS_STORAGE_KEY = 'fuel-quest-settings-v2'
+
+export type BreakdownReason = 'wrong_answer' | 'out_of_fuel' | 'collision' | null
 export type AnswerResult = 'correct' | 'incorrect' | null
+
+const DEFAULT_SETTINGS: GameSettings = {
+  musicVolume: 0.4,
+  sfxVolume: 0.7,
+  graphicsQuality: 'medium',
+  cameraFov: 60,
+  cameraMode: 'chase',
+  trafficDensity: 'medium',
+  questionSource: 'both',
+  selectedCharacter: 'male-a',
+  weatherType: 'clear',
+  timeOfDay: 'day',
+  dynamicWeather: false,
+}
+
+function loadSavedSettings(): GameSettings {
+  if (typeof localStorage === 'undefined') return { ...DEFAULT_SETTINGS }
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY)
+    if (!raw) return { ...DEFAULT_SETTINGS }
+    const parsed = JSON.parse(raw) as Partial<GameSettings>
+    const fov =
+      typeof parsed.cameraFov === 'number' && parsed.cameraFov >= 45 && parsed.cameraFov <= 80
+        ? parsed.cameraFov
+        : DEFAULT_SETTINGS.cameraFov
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      cameraFov: fov,
+    }
+  } catch {
+    return { ...DEFAULT_SETTINGS }
+  }
+}
+
+function saveSettings(settings: GameSettings): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+let nextNotificationId = 1
 
 interface GameStore {
   // ── Core state ──
@@ -21,19 +78,32 @@ interface GameStore {
   progress: PlayerProgress
   settings: GameSettings
   missions: Mission[]
+  cameraResetTick: number
 
-  // ── Quiz state ──
+  // ── Quiz & Custom Question Bank ──
   currentQuestion: Question | null
   answerResult: AnswerResult
   lastQuestionIds: string[]
   consecutiveCorrect: number
   refuelCount: number
+  customQuestions: Question[]
+  customQuestionsLoaded: boolean
+  wrongAttempts: number // Track wrong attempts for quiz retry system
+  quizContext: 'gas_station' | 'destination' | null // Track where quiz is happening
+  collisionCheckpoint: { x: number; z: number } | null // Store collision position for respawn
+  quizOpenTime: number | null // Track when quiz was opened to compute time taken
 
   // ── Breakdown state ──
   breakdownReason: BreakdownReason
 
-  // ── Achievements ──
+  // ── Achievements & HUD Notifications ──
   showAchievement: string | null
+  notifications: FeedbackNotification[]
+
+  // ── Nitro Boost ──
+  nitroEnergy: number
+  nitroActive: boolean
+  nitroCooldown: number
 
   // ── Actions ──
   setGameState: (state: GameState) => void
@@ -46,16 +116,31 @@ interface GameStore {
   addFuel: (amount: number) => void
 
   openQuiz: () => void
+  openDestinationQuiz: () => void
   submitAnswer: (answerIndex: number) => AnswerResult
   confirmAnswerOutcome: () => void
   retryQuiz: () => void
+  triggerCrash: (posX?: number, posZ?: number) => void
+
+  loadCustomQuestions: () => Promise<void>
+  setCustomQuestions: (questions: Question[]) => void
 
   completeMission: () => void
   addXP: (amount: number) => void
   addCoins: (amount: number) => void
+  addStars: (amount: number) => void
 
   updateSettings: (settings: Partial<GameSettings>) => void
+  cycleCameraMode: () => void
+  triggerCameraReset: () => void
   dismissAchievement: () => void
+  pushNotification: (text: string, tone?: FeedbackNotification['tone']) => void
+  dismissNotification: (id: number) => void
+  
+  // Nitro actions
+  activateNitro: () => boolean
+  updateNitro: (dt: number) => void
+  addNitroEnergy: (amount: number) => void
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -71,25 +156,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
     completedMissions: [],
     currentMissionIndex: 0,
   },
-  settings: {
-    musicVolume: 0.4,
-    sfxVolume: 0.7,
-    graphicsQuality: 'medium',
-    cameraFov: 18,
-  },
+  settings: loadSavedSettings(),
   missions: INITIAL_MISSIONS.map((m) => ({ ...m })),
+  cameraResetTick: 0,
+
   currentQuestion: null,
   answerResult: null,
   lastQuestionIds: [],
   consecutiveCorrect: 0,
   refuelCount: 0,
+  customQuestions: [],
+  customQuestionsLoaded: false,
+  wrongAttempts: 0,
+  quizContext: null,
+  collisionCheckpoint: null,
+  quizOpenTime: null,
+
   breakdownReason: null,
   showAchievement: null,
+  notifications: [],
+  nitroEnergy: 0,
+  nitroActive: false,
+  nitroCooldown: 0,
 
   // ── State transitions ──────────────────────────────────────────────────────
   setGameState: (state) => set({ gameState: state }),
 
-  startGame: () =>
+  startGame: () => {
+    resetVehicleRuntimeState()
     set((s) => ({
       gameState: 'PLAYING',
       runId: s.runId + 1,
@@ -110,7 +204,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       refuelCount: 0,
       breakdownReason: null,
       showAchievement: null,
-    })),
+      notifications: [],
+      wrongAttempts: 0,
+      quizContext: null,
+      collisionCheckpoint: null,
+      quizOpenTime: null,
+      nitroEnergy: 50,
+      nitroActive: false,
+      nitroCooldown: 0,
+    }))
+  },
 
   pauseGame: () => {
     const { gameState } = get()
@@ -123,7 +226,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (get().gameState === 'PAUSED') set({ gameState: 'PLAYING' })
   },
 
-  backToMenu: () => set({ gameState: 'MAIN_MENU' }),
+  backToMenu: () => set({ gameState: 'MAIN_MENU', notifications: [] }),
 
   // ── Fuel ──────────────────────────────────────────────────────────────────
   consumeFuel: (amount) => {
@@ -132,7 +235,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const next = Math.max(0, fuel - amount)
     if (next <= 0) {
       if (fuel > 0) {
-        // Just ran dry
         set({ fuel: 0, gameState: 'BREAKDOWN', breakdownReason: 'out_of_fuel' })
       }
     } else {
@@ -147,31 +249,45 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // ── Quiz ──────────────────────────────────────────────────────────────────
   openQuiz: () => {
-    const { lastQuestionIds, gameState } = get()
+    const { lastQuestionIds, gameState, settings, customQuestions } = get()
     if (gameState !== 'APPROACHING_STATION') return
-    const question = getRandomQuestion(lastQuestionIds)
+    const question = pickNextQuestion(settings.questionSource, customQuestions, lastQuestionIds)
     set({
       gameState: 'QUIZ',
       currentQuestion: question,
       answerResult: null,
-      lastQuestionIds: [...lastQuestionIds, question.id].slice(-5),
+      lastQuestionIds: [...lastQuestionIds, question.id].slice(-12),
+      wrongAttempts: 0,
+      quizContext: 'gas_station',
+      quizOpenTime: Date.now(),
     })
   },
 
-  /**
-   * Evaluates the chosen answer. Awards fuel + XP immediately on a correct
-   * pick, but leaves `gameState` as QUIZ so the UI can show feedback.
-   * The UI then calls `confirmAnswerOutcome()` to advance the state machine.
-   */
+  openDestinationQuiz: () => {
+    const { lastQuestionIds, settings, customQuestions } = get()
+    const question = pickNextQuestion(settings.questionSource, customQuestions, lastQuestionIds)
+    set({
+      gameState: 'QUIZ',
+      currentQuestion: question,
+      answerResult: null,
+      lastQuestionIds: [...lastQuestionIds, question.id].slice(-12),
+      wrongAttempts: 0,
+      quizContext: 'destination',
+      quizOpenTime: Date.now(),
+    })
+  },
+
   submitAnswer: (answerIndex) => {
-    const { currentQuestion, answerResult, consecutiveCorrect, refuelCount, fuel, maxFuel } = get()
+    const { currentQuestion, answerResult, consecutiveCorrect, refuelCount, fuel, maxFuel, quizContext, quizOpenTime, progress, missions } = get()
     if (!currentQuestion || answerResult !== null) return answerResult
+
+    const timeTakenMs = quizOpenTime ? Date.now() - quizOpenTime : 0
+    const activeMission = missions.find((m) => m.active && !m.completed)
 
     if (answerIndex === currentQuestion.correctAnswer) {
       const newConsec = consecutiveCorrect + 1
       const newRefuel = refuelCount + 1
 
-      // Achievements
       const achievements = [...get().progress.achievements]
       let toast: string | null = null
       if (newConsec >= 3 && !achievements.includes('smart-driver')) {
@@ -183,52 +299,150 @@ export const useGameStore = create<GameStore>((set, get) => ({
         toast = toast ?? 'fuel-master'
       }
 
+      // Add fuel only for gas station quiz, not destination quiz
+      const fuelGain = quizContext === 'gas_station' ? FUEL_REWARD : 0
+
       set((state) => ({
         answerResult: 'correct',
         consecutiveCorrect: newConsec,
         refuelCount: newRefuel,
-        fuel: Math.min(maxFuel, fuel + FUEL_REWARD),
+        fuel: Math.min(maxFuel, fuel + fuelGain),
+        // Award 25 nitro energy on correct quiz answer
+        nitroEnergy: Math.min(100, state.nitroEnergy + 25),
         progress: { ...state.progress, xp: state.progress.xp + 10, achievements },
         showAchievement: toast,
+        wrongAttempts: 0,
+        quizOpenTime: null,
       }))
+
+      // Save attempt to analytics
+      void saveAttempt({
+        id: crypto.randomUUID(),
+        questionId: currentQuestion.id,
+        subject: currentQuestion.subject,
+        grade: currentQuestion.grade,
+        difficulty: currentQuestion.difficulty,
+        selectedAnswer: answerIndex,
+        correctAnswer: currentQuestion.correctAnswer,
+        isCorrect: true,
+        timestamp: Date.now(),
+        timeTakenMs,
+        missionId: activeMission?.id ?? null,
+      })
+
       return 'correct'
     }
 
-    set({ answerResult: 'incorrect', consecutiveCorrect: 0 })
+    // Wrong answer
+    const newWrongAttempts = get().wrongAttempts + 1
+    set({ answerResult: 'incorrect', consecutiveCorrect: 0, wrongAttempts: newWrongAttempts, quizOpenTime: null })
+
+    // Save incorrect attempt to analytics
+    void saveAttempt({
+      id: crypto.randomUUID(),
+      questionId: currentQuestion.id,
+      subject: currentQuestion.subject,
+      grade: currentQuestion.grade,
+      difficulty: currentQuestion.difficulty,
+      selectedAnswer: answerIndex,
+      correctAnswer: currentQuestion.correctAnswer,
+      isCorrect: false,
+      timestamp: Date.now(),
+      timeTakenMs,
+      missionId: activeMission?.id ?? null,
+    })
+
     return 'incorrect'
   },
 
-  /** Advances out of the quiz, after the UI has shown its feedback. */
   confirmAnswerOutcome: () => {
-    const { answerResult } = get()
+    const { answerResult, wrongAttempts, quizContext } = get()
+    
     if (answerResult === 'correct') {
-      set({ gameState: 'REFUELING', currentQuestion: null, answerResult: null })
+      if (quizContext === 'gas_station') {
+        // Gas station quiz: refuel and continue
+        set({ gameState: 'REFUELING', currentQuestion: null, answerResult: null, wrongAttempts: 0, quizContext: null, quizOpenTime: null })
+      } else if (quizContext === 'destination') {
+        // Destination quiz: complete mission and continue
+        set({ currentQuestion: null, answerResult: null, wrongAttempts: 0, quizContext: null, quizOpenTime: null })
+        get().completeMission()
+        // Reset destination quiz flag in vehicle state so next mission can trigger quiz
+        // This is handled through the runId increment in completeMission flow
+      }
     } else if (answerResult === 'incorrect') {
-      set({
-        gameState: 'BREAKDOWN',
-        breakdownReason: 'wrong_answer',
-        currentQuestion: null,
-        answerResult: null,
-      })
+      if (wrongAttempts >= 2) {
+        // Failed twice: restart from checkpoint
+        set({
+          gameState: 'BREAKDOWN',
+          breakdownReason: 'wrong_answer',
+          currentQuestion: null,
+          answerResult: null,
+          wrongAttempts: 0,
+          quizContext: null,
+          quizOpenTime: null,
+        })
+      } else {
+        // Give one more chance: load new question
+        const { lastQuestionIds, settings, customQuestions } = get()
+        const question = pickNextQuestion(settings.questionSource, customQuestions, lastQuestionIds)
+        set({
+          currentQuestion: question,
+          answerResult: null,
+          lastQuestionIds: [...lastQuestionIds, question.id].slice(-12),
+          quizOpenTime: Date.now(),
+        })
+      }
     }
   },
 
   retryQuiz: () => {
-    const { lastQuestionIds } = get()
-    const question = getRandomQuestion(lastQuestionIds)
+    const { lastQuestionIds, settings, customQuestions } = get()
+    const question = pickNextQuestion(settings.questionSource, customQuestions, lastQuestionIds)
     set({
       gameState: 'QUIZ',
       currentQuestion: question,
       answerResult: null,
       breakdownReason: null,
-      lastQuestionIds: [...lastQuestionIds, question.id].slice(-5),
+      lastQuestionIds: [...lastQuestionIds, question.id].slice(-12),
+      wrongAttempts: 0,
+      quizContext: 'gas_station',
+      quizOpenTime: Date.now(),
     })
+  },
+
+  triggerCrash: (posX?: number, posZ?: number) => {
+    const { gameState, fuel, maxFuel } = get()
+    if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return
+    
+    // Reduce fuel by 10%
+    const fuelLoss = maxFuel * 0.10
+    const newFuel = Math.max(0, fuel - fuelLoss)
+    
+    set({
+      gameState: 'BREAKDOWN',
+      breakdownReason: 'collision',
+      currentQuestion: null,
+      answerResult: null,
+      fuel: newFuel,
+      collisionCheckpoint: posX !== undefined && posZ !== undefined
+        ? { x: posX, z: posZ }
+        : null,
+    })
+  },
+
+  // ── Custom Questions ──────────────────────────────────────────────────────
+  loadCustomQuestions: async () => {
+    const loaded = await questionRepository.getAll()
+    set({ customQuestions: loaded, customQuestionsLoaded: true })
+  },
+
+  setCustomQuestions: (questions) => {
+    set({ customQuestions: questions, customQuestionsLoaded: true })
   },
 
   // ── Mission ───────────────────────────────────────────────────────────────
   completeMission: () => {
-    const { missions, progress, gameState } = get()
-    if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return
+    const { missions, progress } = get()
     const activeMission = missions.find((m) => m.active && !m.completed)
     if (!activeMission) return
 
@@ -236,7 +450,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       m.id === activeMission.id ? { ...m, completed: true, active: false } : { ...m }
     )
 
-    // Activate the next mission if any
     const idx = missions.indexOf(activeMission)
     if (idx + 1 < missions.length) {
       updatedMissions[idx + 1] = { ...updatedMissions[idx + 1], active: true }
@@ -249,6 +462,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (newCompleted.length === 1 && !achievements.includes('first-journey')) {
       achievements.push('first-journey')
       toast = 'first-journey'
+    }
+    if (
+      (activeMission.destinationId === 'hospital' || activeMission.destinationId === 'museum') &&
+      !achievements.includes('long-distance')
+    ) {
+      achievements.push('long-distance')
+      toast = toast ?? 'long-distance'
     }
     if (newCompleted.length >= missions.length && !achievements.includes('city-explorer')) {
       achievements.push('city-explorer')
@@ -274,8 +494,75 @@ export const useGameStore = create<GameStore>((set, get) => ({
   addCoins: (amount) =>
     set((state) => ({ progress: { ...state.progress, coins: state.progress.coins + amount } })),
 
+  addStars: (amount) =>
+    set((state) => ({ progress: { ...state.progress, stars: state.progress.stars + amount } })),
+
   updateSettings: (newSettings) =>
-    set((state) => ({ settings: { ...state.settings, ...newSettings } })),
+    set((state) => {
+      const merged = { ...state.settings, ...newSettings }
+      saveSettings(merged)
+      return { settings: merged }
+    }),
+
+  cycleCameraMode: () =>
+    set((state) => {
+      const nextMode: GameSettings['cameraMode'] =
+        state.settings.cameraMode === 'chase' ? 'high-chase' : 'chase'
+      const merged: GameSettings = { ...state.settings, cameraMode: nextMode }
+      saveSettings(merged)
+      return { settings: merged }
+    }),
+
+  triggerCameraReset: () => set((state) => ({ cameraResetTick: state.cameraResetTick + 1 })),
 
   dismissAchievement: () => set({ showAchievement: null }),
+
+  pushNotification: (text, tone = 'info') =>
+    set((state) => {
+      const id = nextNotificationId++
+      return {
+        notifications: [...state.notifications.slice(-2), { id, text, tone }],
+      }
+    }),
+
+  dismissNotification: (id) =>
+    set((state) => ({
+      notifications: state.notifications.filter((n) => n.id !== id),
+    })),
+
+  // ── Nitro Boost ───────────────────────────────────────────────────────────
+  activateNitro: () => {
+    const { nitroEnergy, nitroActive, nitroCooldown, gameState } = get()
+    if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return false
+    if (nitroActive || nitroCooldown > 0 || nitroEnergy < 30) return false
+    
+    set({ nitroActive: true })
+    return true
+  },
+
+  updateNitro: (dt) => {
+    const { nitroActive, nitroCooldown } = get()
+    if (nitroActive) {
+      set((state) => {
+        const newEnergy = Math.max(0, state.nitroEnergy - dt * 15) // Consume 15 energy/sec
+        const stillActive = newEnergy > 0
+        return {
+          nitroEnergy: newEnergy,
+          nitroActive: stillActive,
+          nitroCooldown: stillActive ? 0 : 8, // 8 sec cooldown after use
+        }
+      })
+    } else if (nitroCooldown > 0) {
+      set({ nitroCooldown: Math.max(0, nitroCooldown - dt) })
+    }
+  },
+
+  addNitroEnergy: (amount) => {
+    set((state) => ({ nitroEnergy: Math.min(100, state.nitroEnergy + amount) }))
+  },
 }))
+
+// Eagerly load custom questions from IndexedDB in browser environments
+if (typeof window !== 'undefined') {
+  void useGameStore.getState().loadCustomQuestions()
+}

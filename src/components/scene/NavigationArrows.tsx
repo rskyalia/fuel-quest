@@ -1,43 +1,34 @@
-import React, { useMemo, useRef } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGameStore } from '../../store/gameStore'
 import { DESTINATIONS } from '../../data/missions'
-import { ROAD_LINES, ROAD_HALF_WIDTH, findPath, getNearestNodeId } from '../../systems/roadNetwork'
-import { carPositionRef } from '../vehicle/PlayerCar'
+import { findPath, getNearestNodeId } from '../../systems/roadNetwork'
+import { carPositionRef } from '../../systems/vehicleState'
 
-// ── Arrow shape (flat chevron on road surface) ────────────────────────────────
-const ARROW_W  = 1.2
-const ARROW_H  = 1.8
-const ARROW_Y  = 0.055  // just above road surface
+const ARROW_W = 1.15
+const ARROW_H = 1.65
+const ARROW_Y = 0.06
+const MAX_ARROWS = 180
 
-function createArrowShape(): THREE.Shape {
+const arrowGeoFlat = (() => {
   const s = new THREE.Shape()
   const hw = ARROW_W / 2
   const hh = ARROW_H / 2
-  // Chevron pointing +Z (forward)
-  s.moveTo(0, hh)                    // tip
-  s.lineTo(hw, 0)                    // right shoulder
-  s.lineTo(hw * 0.5, 0)              // right notch
-  s.lineTo(hw * 0.5, -hh)            // right tail
-  s.lineTo(-hw * 0.5, -hh)           // left tail
-  s.lineTo(-hw * 0.5, 0)             // left notch
-  s.lineTo(-hw, 0)                   // left shoulder
+  s.moveTo(0, hh)
+  s.lineTo(hw, 0)
+  s.lineTo(hw * 0.45, 0)
+  s.lineTo(hw * 0.45, -hh)
+  s.lineTo(-hw * 0.45, -hh)
+  s.lineTo(-hw * 0.45, 0)
+  s.lineTo(-hw, 0)
   s.closePath()
-  return s
-}
-
-const arrowShape   = createArrowShape()
-const arrowGeo     = new THREE.ShapeGeometry(arrowShape)
-const arrowGeoFlat = (() => {
-  // Rotate shape geometry to lie flat (XZ plane)
-  const geo = arrowGeo.clone()
+  const geo = new THREE.ShapeGeometry(s)
   geo.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
   return geo
 })()
 
-// Material — bright coral arrows
-const arrowMat = new THREE.MeshBasicMaterial({
+const nearMat = new THREE.MeshBasicMaterial({
   color: '#E88C87',
   side: THREE.DoubleSide,
   transparent: true,
@@ -45,8 +36,7 @@ const arrowMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
 })
 
-// Ghost material — lighter arrows further along path
-const arrowMatGhost = new THREE.MeshBasicMaterial({
+const farMat = new THREE.MeshBasicMaterial({
   color: '#F6D982',
   side: THREE.DoubleSide,
   transparent: true,
@@ -54,93 +44,98 @@ const arrowMatGhost = new THREE.MeshBasicMaterial({
   depthWrite: false,
 })
 
-interface ArrowPatchProps {
-  x: number
-  z: number
-  angle: number      // rotation around Y
-  ghost?: boolean
-  pulse?: boolean
-}
-
-function ArrowPatch({ x, z, angle, ghost = false, pulse = false }: ArrowPatchProps) {
-  const meshRef = useRef<THREE.Mesh>(null)
-
-  useFrame(({ clock }) => {
-    if (!meshRef.current || !pulse) return
-    const t = clock.getElapsedTime()
-    meshRef.current.material = (ghost ? arrowMatGhost : arrowMat).clone()
-    ;(meshRef.current.material as THREE.MeshBasicMaterial).opacity =
-      ghost
-        ? 0.3 + Math.sin(t * 2.5) * 0.2
-        : 0.65 + Math.sin(t * 2.5) * 0.2
-  })
-
-  return (
-    <mesh
-      ref={meshRef}
-      geometry={arrowGeoFlat}
-      material={ghost ? arrowMatGhost : arrowMat}
-      position={[x, ARROW_Y, z]}
-      rotation={[0, angle, 0]}
-    />
-  )
-}
-
-// ── Main component ─────────────────────────────────────────────────────────────
 export default function NavigationArrows() {
-  const missions  = useGameStore((s) => s.missions)
+  const missions = useGameStore((s) => s.missions)
   const gameState = useGameStore((s) => s.gameState)
 
+  const [playerNodeId, setPlayerNodeId] = useState<string>(() =>
+    getNearestNodeId(carPositionRef.current)
+  )
+  const nodeCheckAcc = useRef(0)
+
   const activeMission = missions.find((m) => m.active && !m.completed)
-  const destination   = activeMission
-    ? DESTINATIONS.find((d) => d.id === activeMission.destinationId)
+  const destination = activeMission
+    ? DESTINATIONS.find((d) => d.id === activeMission.destinationId) ?? null
     : null
 
-  // Recalculate path whenever mission changes
-  const arrows = useMemo(() => {
-    if (!destination) return []
+  const nearMeshRef = useRef<THREE.InstancedMesh>(null)
+  const farMeshRef = useRef<THREE.InstancedMesh>(null)
 
-    const carPos   = carPositionRef.current
-    const startId  = getNearestNodeId(carPos)
-    const goalId   = getNearestNodeId(destination.position)
-    const path     = findPath(startId, goalId)
-
-    if (path.length < 2) return []
-
-    const result: { x: number; z: number; angle: number; ghost: boolean; idx: number }[] = []
-
-    // Place arrows every STEP units along each road segment
-    const STEP = 5.5
-    for (let i = 0; i < path.length - 1; i++) {
-      const from  = path[i]
-      const to    = path[i + 1]
-      const dx    = to.x - from.x
-      const dz    = to.z - from.z
-      const len   = Math.sqrt(dx * dx + dz * dz)
-      const angle = Math.atan2(dx, dz)  // atan2(x,z) → rotation around Y
-
-      const count = Math.max(1, Math.floor(len / STEP))
-      for (let j = 0; j < count; j++) {
-        const t  = (j + 0.5) / count
-        const x  = from.x + dx * t
-        const z  = from.z + dz * t
-
-        // Offset arrows slightly off center so they're on the right lane
-        const perpX = -dz / len * 0.7
-        const perpZ =  dx / len * 0.7
-
-        result.push({
-          x:     x + perpX,
-          z:     z + perpZ,
-          angle,
-          ghost: i > 1,  // first two segments bright, rest ghost
-          idx:   result.length,
-        })
+  // Re-evaluate nearest road node every 0.35s so arrows always guide from current location
+  useFrame(({ clock }, delta) => {
+    nodeCheckAcc.current += delta
+    if (nodeCheckAcc.current >= 0.35) {
+      nodeCheckAcc.current = 0
+      const nearest = getNearestNodeId(carPositionRef.current)
+      if (nearest !== playerNodeId) {
+        setPlayerNodeId(nearest)
       }
     }
+    // Gentle pulse on shared material without cloning per-frame
+    nearMat.opacity = 0.65 + Math.sin(clock.getElapsedTime() * 3) * 0.2
+  })
 
-    return result
-  }, [activeMission?.destinationId])
+  const { nearArrows, farArrows } = useMemo(() => {
+    if (!destination) return { nearArrows: [], farArrows: [] }
+    const goalId = getNearestNodeId(destination.position)
+    const path = findPath(playerNodeId, goalId)
+    if (path.length < 2) return { nearArrows: [], farArrows: [] }
+
+    const near: { x: number; z: number; angle: number }[] = []
+    const far: { x: number; z: number; angle: number }[] = []
+    const STEP = 5.5
+
+    for (let i = 0; i < path.length - 1; i++) {
+      const from = path[i]
+      const to = path[i + 1]
+      const dx = to.x - from.x
+      const dz = to.z - from.z
+      const len = Math.hypot(dx, dz) || 1
+      const angle = Math.atan2(dx, dz)
+      const count = Math.max(1, Math.floor(len / STEP))
+
+      for (let j = 0; j < count; j++) {
+        const t = (j + 0.5) / count
+        const x = from.x + dx * t
+        const z = from.z + dz * t
+        const perpX = (-dz / len) * 0.65
+        const perpZ = (dx / len) * 0.65
+        const entry = { x: x + perpX, z: z + perpZ, angle }
+        if (i <= 1) {
+          if (near.length < MAX_ARROWS) near.push(entry)
+        } else if (far.length < MAX_ARROWS) {
+          far.push(entry)
+        }
+      }
+    }
+    return { nearArrows: near, farArrows: far }
+  }, [destination, playerNodeId])
+
+  useLayoutEffect(() => {
+    const dummy = new THREE.Object3D()
+    if (nearMeshRef.current) {
+      nearArrows.forEach((a, i) => {
+        dummy.position.set(a.x, ARROW_Y, a.z)
+        dummy.rotation.set(0, a.angle, 0)
+        dummy.scale.set(1, 1, 1)
+        dummy.updateMatrix()
+        nearMeshRef.current!.setMatrixAt(i, dummy.matrix)
+      })
+      nearMeshRef.current.count = nearArrows.length
+      nearMeshRef.current.instanceMatrix.needsUpdate = true
+    }
+    if (farMeshRef.current) {
+      farArrows.forEach((a, i) => {
+        dummy.position.set(a.x, ARROW_Y, a.z)
+        dummy.rotation.set(0, a.angle, 0)
+        dummy.scale.set(1, 1, 1)
+        dummy.updateMatrix()
+        farMeshRef.current!.setMatrixAt(i, dummy.matrix)
+      })
+      farMeshRef.current.count = farArrows.length
+      farMeshRef.current.instanceMatrix.needsUpdate = true
+    }
+  }, [nearArrows, farArrows])
 
   if (!activeMission || !destination || gameState === 'MAIN_MENU' || gameState === 'QUIZ') {
     return null
@@ -148,16 +143,8 @@ export default function NavigationArrows() {
 
   return (
     <group>
-      {arrows.map(({ x, z, angle, ghost, idx }) => (
-        <ArrowPatch
-          key={idx}
-          x={x}
-          z={z}
-          angle={angle}
-          ghost={ghost}
-          pulse={!ghost}
-        />
-      ))}
+      <instancedMesh ref={nearMeshRef} args={[arrowGeoFlat, nearMat, MAX_ARROWS]} frustumCulled={false} />
+      <instancedMesh ref={farMeshRef} args={[arrowGeoFlat, farMat, MAX_ARROWS]} frustumCulled={false} />
     </group>
   )
 }

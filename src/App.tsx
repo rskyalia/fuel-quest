@@ -1,6 +1,7 @@
 import React, { useEffect, useCallback } from 'react'
 import { useGameStore } from './store/gameStore'
 import { startMusic, stopMusic } from './systems/audio'
+import { keyBridgeRef } from './systems/vehicleState'
 import GameScene from './components/scene/GameScene'
 import MainMenu from './components/ui/MainMenu'
 import HUD from './components/ui/HUD'
@@ -19,10 +20,8 @@ export default function App() {
   const isPlaying = gameState !== 'MAIN_MENU'
   const showHUD = isPlaying && gameState !== 'MISSION_COMPLETE'
   const showMobileControls =
-    isPlaying &&
-    ['PLAYING', 'APPROACHING_STATION'].includes(gameState)
+    isPlaying && (gameState === 'PLAYING' || gameState === 'APPROACHING_STATION')
 
-  // Ambient music lifecycle
   useEffect(() => {
     if (isPlaying && musicVolume > 0) {
       startMusic()
@@ -34,11 +33,11 @@ export default function App() {
   useEffect(() => () => stopMusic(), [])
 
   const handleKeyDown = useCallback((key: string) => {
-    ;(window as any).__fqKeyDown?.(key)
+    keyBridgeRef.current?.down(key)
   }, [])
 
   const handleKeyUp = useCallback((key: string) => {
-    ;(window as any).__fqKeyUp?.(key)
+    keyBridgeRef.current?.up(key)
   }, [])
 
   return (

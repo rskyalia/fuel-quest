@@ -1,7 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
-  Star, CircleDollarSign, Trophy,
-  MapPin, ArrowRight, PartyPopper,
+  Star,
+  CircleDollarSign,
+  Trophy,
+  MapPin,
+  ArrowRight,
+  PartyPopper,
 } from 'lucide-react'
 import { useGameStore } from '../../store/gameStore'
 import { DESTINATIONS } from '../../data/missions'
@@ -16,16 +20,17 @@ const panelStyle: React.CSSProperties = {
   fontFamily: 'Nunito, sans-serif',
 }
 
-// Animated star burst
 function StarBurst({ show, index }: { show: boolean; index: number }) {
   return (
-    <div style={{
-      display: 'inline-flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      width: 36,
-      height: 36,
-    }}>
+    <div
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 36,
+        height: 36,
+      }}
+    >
       <Star
         size={28}
         color="#F6D982"
@@ -44,37 +49,38 @@ function StarBurst({ show, index }: { show: boolean; index: number }) {
 }
 
 export default function MissionComplete() {
-  const gameState    = useGameStore((s) => s.gameState)
-  const missions     = useGameStore((s) => s.missions)
+  const gameState = useGameStore((s) => s.gameState)
+  const missions = useGameStore((s) => s.missions)
   const setGameState = useGameStore((s) => s.setGameState)
-  const addXP        = useGameStore((s) => s.addXP)
-  const addCoins     = useGameStore((s) => s.addCoins)
-  const progress     = useGameStore((s) => s.progress)
+  const addXP = useGameStore((s) => s.addXP)
+  const addCoins = useGameStore((s) => s.addCoins)
+  const progress = useGameStore((s) => s.progress)
 
-  const [rewarded,  setRewarded]  = useState(false)
+  const rewardedMissionIdRef = useRef<string | null>(null)
   const [showStars, setShowStars] = useState(false)
 
   const lastCompleted = missions.slice().reverse().find((m) => m.completed)
-  const destination   = lastCompleted
+  const destination = lastCompleted
     ? DESTINATIONS.find((d) => d.id === lastCompleted.destinationId)
     : null
   const allDone = missions.every((m) => m.completed)
 
   useEffect(() => {
-    if (gameState === 'MISSION_COMPLETE' && destination && !rewarded) {
-      setRewarded(true)
+    if (gameState !== 'MISSION_COMPLETE' || !lastCompleted || !destination) return
+    if (rewardedMissionIdRef.current !== lastCompleted.id) {
+      rewardedMissionIdRef.current = lastCompleted.id
       addXP(destination.xpReward)
       addCoins(destination.coinReward)
       sfx.arrive()
-      setTimeout(() => setShowStars(true), 400)
     }
-  }, [gameState])
+    const timer = window.setTimeout(() => setShowStars(true), 350)
+    return () => clearTimeout(timer)
+  }, [gameState, lastCompleted, destination, addXP, addCoins])
 
   if (gameState !== 'MISSION_COMPLETE') return null
 
   const handleContinue = () => {
     sfx.click()
-    setRewarded(false)
     setShowStars(false)
     setGameState('PLAYING')
   }
@@ -86,29 +92,33 @@ export default function MissionComplete() {
     >
       <div className="animate-scaleIn w-full max-w-sm mx-4">
         <div style={panelStyle}>
-
-          {/* ── Header ── */}
-          <div style={{
-            padding: '28px 24px 20px',
-            textAlign: 'center',
-            background: 'linear-gradient(135deg, rgba(246,217,130,0.22), rgba(246,217,130,0.06))',
-            borderBottom: '1px solid rgba(246,217,130,0.3)',
-          }}>
-            {/* Star row */}
+          <div
+            style={{
+              padding: '28px 24px 20px',
+              textAlign: 'center',
+              background: 'linear-gradient(135deg, rgba(246,217,130,0.22), rgba(246,217,130,0.06))',
+              borderBottom: '1px solid rgba(246,217,130,0.3)',
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'center', gap: 4, marginBottom: 16 }}>
               {[0, 1, 2].map((i) => (
                 <StarBurst key={i} show={showStars} index={i} />
               ))}
             </div>
 
-            {/* Celebration icon */}
-            <div style={{
-              width: 64, height: 64, borderRadius: 20,
-              background: 'rgba(246,217,130,0.18)',
-              border: '2px solid rgba(246,217,130,0.4)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              margin: '0 auto 14px',
-            }}>
+            <div
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: 20,
+                background: 'rgba(246,217,130,0.18)',
+                border: '2px solid rgba(246,217,130,0.4)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 14px',
+              }}
+            >
               <PartyPopper size={30} color="#E8B840" strokeWidth={1.8} />
             </div>
 
@@ -126,25 +136,39 @@ export default function MissionComplete() {
             )}
           </div>
 
-          {/* ── Reward tiles ── */}
           {destination && (
             <div style={{ padding: '20px 24px' }}>
-              <p style={{ textAlign: 'center', fontWeight: 900, fontSize: 12, color: '#9AABAF', letterSpacing: '0.08em', marginBottom: 14, textTransform: 'uppercase' }}>
+              <p
+                style={{
+                  textAlign: 'center',
+                  fontWeight: 900,
+                  fontSize: 12,
+                  color: '#9AABAF',
+                  letterSpacing: '0.08em',
+                  marginBottom: 14,
+                  textTransform: 'uppercase',
+                }}
+              >
                 Hadiah Didapat
               </p>
 
               <div style={{ display: 'flex', gap: 10 }}>
                 {[
-                  { Icon: Star,              value: `+${destination.xpReward}`,   label: 'XP',      bg: 'rgba(246,217,130,0.18)', border: '#F6D98240', color: '#E8B840', fill: '#F6D982' },
-                  { Icon: CircleDollarSign,  value: `+${destination.coinReward}`,  label: 'Koin',    bg: 'rgba(168,205,187,0.18)', border: '#A8CDBB40', color: '#7BB89E', fill: undefined },
-                  { Icon: Trophy,            value: '3',                            label: 'Bintang', bg: 'rgba(133,184,209,0.18)', border: '#85B8D140', color: '#5A9ABF', fill: undefined },
+                  { Icon: Star, value: `+${destination.xpReward}`, label: 'XP', bg: 'rgba(246,217,130,0.18)', border: '#F6D98240', color: '#E8B840', fill: '#F6D982' },
+                  { Icon: CircleDollarSign, value: `+${destination.coinReward}`, label: 'Koin', bg: 'rgba(168,205,187,0.18)', border: '#A8CDBB40', color: '#7BB89E', fill: undefined },
+                  { Icon: Trophy, value: '3', label: 'Bintang', bg: 'rgba(133,184,209,0.18)', border: '#85B8D140', color: '#5A9ABF', fill: undefined },
                 ].map(({ Icon, value, label, bg, border, color, fill }) => (
-                  <div key={label} style={{
-                    flex: 1, borderRadius: 16, padding: '12px 8px',
-                    textAlign: 'center',
-                    background: bg,
-                    border: `1.5px solid ${border}`,
-                  }}>
+                  <div
+                    key={label}
+                    style={{
+                      flex: 1,
+                      borderRadius: 16,
+                      padding: '12px 8px',
+                      textAlign: 'center',
+                      background: bg,
+                      border: `1.5px solid ${border}`,
+                    }}
+                  >
                     <Icon
                       size={22}
                       color={color}
@@ -158,12 +182,18 @@ export default function MissionComplete() {
                 ))}
               </div>
 
-              {/* Running total */}
-              <div style={{
-                marginTop: 12, borderRadius: 12, padding: '8px 12px',
-                background: 'rgba(248,249,248,0.9)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14,
-              }}>
+              <div
+                style={{
+                  marginTop: 12,
+                  borderRadius: 12,
+                  padding: '8px 12px',
+                  background: 'rgba(248,249,248,0.9)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 14,
+                }}
+              >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#7A9099', fontWeight: 700 }}>
                   <Star size={11} color="#F6D982" fill="#F6D982" strokeWidth={1} />
                   Total: {progress.xp} XP
@@ -177,18 +207,23 @@ export default function MissionComplete() {
             </div>
           )}
 
-          {/* ── CTA ── */}
           <div style={{ padding: '0 24px 24px' }}>
             {allDone ? (
               <>
                 <div style={{ textAlign: 'center', marginBottom: 16 }}>
-                  <div style={{
-                    width: 52, height: 52, borderRadius: 16,
-                    background: 'rgba(133,184,209,0.15)',
-                    border: '2px solid rgba(133,184,209,0.3)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    margin: '0 auto 10px',
-                  }}>
+                  <div
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: 16,
+                      background: 'rgba(133,184,209,0.15)',
+                      border: '2px solid rgba(133,184,209,0.3)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      margin: '0 auto 10px',
+                    }}
+                  >
                     <Trophy size={26} color="#85B8D1" strokeWidth={1.6} />
                   </div>
                   <p style={{ fontWeight: 900, fontSize: 16, color: '#48545A' }}>
@@ -201,11 +236,19 @@ export default function MissionComplete() {
                 <button
                   onClick={handleContinue}
                   style={{
-                    width: '100%', padding: '14px 0', borderRadius: 16,
+                    width: '100%',
+                    padding: '14px 0',
+                    borderRadius: 16,
                     background: 'linear-gradient(135deg, #F6D982, #E8B840)',
-                    color: '#fff', fontWeight: 900, fontSize: 17,
-                    border: 'none', cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                    color: '#fff',
+                    fontWeight: 900,
+                    fontSize: 17,
+                    border: 'none',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
                     boxShadow: '0 4px 16px rgba(246,217,130,0.4)',
                   }}
                 >
@@ -216,16 +259,21 @@ export default function MissionComplete() {
               <button
                 onClick={handleContinue}
                 style={{
-                  width: '100%', padding: '14px 0', borderRadius: 16,
+                  width: '100%',
+                  padding: '14px 0',
+                  borderRadius: 16,
                   background: 'linear-gradient(135deg, #A8CDBB, #7BB89E)',
-                  color: '#fff', fontWeight: 900, fontSize: 17,
-                  border: 'none', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                  color: '#fff',
+                  fontWeight: 900,
+                  fontSize: 17,
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
                   boxShadow: '0 4px 16px rgba(168,205,187,0.4)',
-                  transition: 'transform 0.12s ease',
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-1px)' }}
-                onMouseLeave={(e) => { e.currentTarget.style.transform = '' }}
               >
                 Misi Berikutnya <ArrowRight size={17} strokeWidth={2.5} />
               </button>

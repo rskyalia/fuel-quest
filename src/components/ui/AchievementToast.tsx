@@ -8,15 +8,15 @@ import { sfx } from '../../systems/audio'
 type LIcon = FC<{ size?: number; color?: string; strokeWidth?: number } & SVGProps<SVGSVGElement>>
 
 const ICON_MAP: Record<string, LIcon> = {
-  car:        Car        as LIcon,
-  brain:      Brain      as LIcon,
-  fuel:       Fuel       as LIcon,
-  map:        Map        as LIcon,
+  car: Car as LIcon,
+  brain: Brain as LIcon,
+  fuel: Fuel as LIcon,
+  map: Map as LIcon,
   navigation: Navigation as LIcon,
 }
 
 export default function AchievementToast() {
-  const showAchievement  = useGameStore((s) => s.showAchievement)
+  const showAchievement = useGameStore((s) => s.showAchievement)
   const dismissAchievement = useGameStore((s) => s.dismissAchievement)
 
   const achievement = showAchievement
@@ -29,7 +29,7 @@ export default function AchievementToast() {
       const t = setTimeout(dismissAchievement, 3800)
       return () => clearTimeout(t)
     }
-  }, [achievement])
+  }, [achievement, dismissAchievement])
 
   if (!achievement) return null
 
@@ -50,7 +50,17 @@ export default function AchievementToast() {
           fontFamily: 'Nunito, sans-serif',
         }}
       >
-        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(246,217,130,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            background: 'rgba(246,217,130,0.2)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
           <Icon size={18} color="#C4932A" strokeWidth={2.5} />
         </div>
         <div>
