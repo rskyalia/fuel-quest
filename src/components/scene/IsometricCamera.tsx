@@ -4,12 +4,13 @@ import * as THREE from 'three'
 import { carPositionRef } from '../vehicle/PlayerCar'
 import { useGameStore } from '../../store/gameStore'
 
-// ── True isometric angles ────────────────────────────────────────────────────
-const ISO_AZIMUTH   = Math.PI / 4
-const ISO_ELEVATION = Math.atan(1 / Math.sqrt(2))  // ~35.26°
+// ── True isometric (dimetric) angles ─────────────────────────────────────────
+const ISO_AZIMUTH   = Math.PI / 4                   // 45° azimuth
+const ISO_ELEVATION = Math.atan(1 / Math.sqrt(2))   // ≈ 35.26° elevation
 
-// Camera sits further back so more city is visible at any FOV
-const CAM_DISTANCE  = 160
+// Distance from target — calibrated so the city fills the screen nicely
+// at the default FOV (18°). Zoom steps change FOV, not distance.
+const CAM_DISTANCE = 90
 
 const VIEW_DIR = new THREE.Vector3(
   -Math.cos(ISO_ELEVATION) * Math.sin(ISO_AZIMUTH),
@@ -18,30 +19,27 @@ const VIEW_DIR = new THREE.Vector3(
 ).normalize()
 
 const BASE_OFFSET = VIEW_DIR.clone().multiplyScalar(-CAM_DISTANCE)
-const LERP_SPEED  = 0.07
 
-const _desired = new THREE.Vector3()
-const _target  = new THREE.Vector3()
+const LERP_SPEED = 0.08
+const _desired   = new THREE.Vector3()
+const _target    = new THREE.Vector3()
 
 export default function IsometricCamera() {
   const { camera, size } = useThree()
   const prevFov = useRef(-1)
 
-  // cameraFov slider: 5 = narrow/close, 25 = wide/far overview
   const cameraFov = useGameStore((s) => s.settings.cameraFov)
 
-  // Apply FOV whenever it changes
   useEffect(() => {
     if (cameraFov === prevFov.current) return
     prevFov.current = cameraFov
     const cam = camera as THREE.PerspectiveCamera
     cam.fov  = cameraFov
-    cam.near = 1
-    cam.far  = 800
+    cam.near = 0.5
+    cam.far  = 600
     cam.updateProjectionMatrix()
   }, [camera, cameraFov])
 
-  // Adjust aspect on resize
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera
     cam.aspect = size.width / size.height
@@ -51,7 +49,7 @@ export default function IsometricCamera() {
   useFrame(() => {
     const car = carPositionRef.current
     _target.set(car.x, 0, car.z)
-    _desired.copy(BASE_OFFSET).add(_target)
+    _desired.addVectors(BASE_OFFSET, _target)
     camera.position.lerp(_desired, LERP_SPEED)
     camera.lookAt(_target)
   })

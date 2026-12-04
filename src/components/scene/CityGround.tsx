@@ -1,11 +1,11 @@
-import React, { useMemo } from 'react'
+﻿import React, { useMemo } from 'react'
 import * as THREE from 'three'
 import { ROAD_LINES } from '../../systems/roadNetwork'
 
 export const ROAD_WIDTH = 4
 export const BLOCK_SIZE = 14
 
-// ── Shared palette ────────────────────────────────────────────────────────────
+// â”€â”€ Shared palette â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const C = {
   ground:    '#E8ECEB',
   road:      '#C8CECE',
@@ -26,28 +26,63 @@ const C = {
   lamp:      '#9AABAF',
 }
 
-// ── Shared geometries (created once) ─────────────────────────────────────────
+// â”€â”€ Shared geometries (created once) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const boxGeo1    = new THREE.BoxGeometry(1, 1, 1)
-const cylGeo6    = new THREE.CylinderGeometry(1, 1, 1, 6)
-const coneGeo6   = new THREE.ConeGeometry(1, 1, 6)
-const sphereGeo8 = new THREE.SphereGeometry(1, 8, 6)
 
-// ── Material cache ────────────────────────────────────────────────────────────
-const matCache = new Map<string, THREE.MeshLambertMaterial>()
-function mat(color: string, opts?: { emissive?: string; emissiveIntensity?: number; transparent?: boolean; opacity?: number }) {
-  const key = color + JSON.stringify(opts ?? {})
+// â”€â”€ PBR Material cache (MeshStandardMaterial â€” HD quality) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+interface MatOpts {
+  emissive?: string
+  emissiveIntensity?: number
+  transparent?: boolean
+  opacity?: number
+  roughness?: number
+  metalness?: number
+}
+
+const matCache = new Map<string, THREE.MeshStandardMaterial>()
+
+function mat(color: string, opts: MatOpts = {}) {
+  const key = color + JSON.stringify(opts)
   if (!matCache.has(key)) {
-    const m = new THREE.MeshLambertMaterial({ color })
-    if (opts?.emissive)         { m.emissive = new THREE.Color(opts.emissive) }
-    if (opts?.emissiveIntensity !== undefined) { m.emissiveIntensity = opts.emissiveIntensity }
-    if (opts?.transparent)      { m.transparent = true }
-    if (opts?.opacity !== undefined) { m.opacity = opts.opacity }
+    const m = new THREE.MeshStandardMaterial({
+      color,
+      roughness:  opts.roughness  ?? 0.75,
+      metalness:  opts.metalness  ?? 0.0,
+    })
+    if (opts.emissive)                  m.emissive.set(opts.emissive)
+    if (opts.emissiveIntensity != null) m.emissiveIntensity = opts.emissiveIntensity
+    if (opts.transparent)               { m.transparent = true }
+    if (opts.opacity != null)           m.opacity = opts.opacity
     matCache.set(key, m)
   }
   return matCache.get(key)!
 }
 
-// ── Box mesh helper ────────────────────────────────────────────────────────────
+// Pre-baked material presets
+const MAT = {
+  ground:   () => mat(C.ground,   { roughness: 0.90 }),
+  road:     () => mat(C.road,     { roughness: 0.88 }),
+  sidewalk: () => mat(C.sidewalk, { roughness: 0.85 }),
+  roadLine: () => mat(C.roadLine, { roughness: 0.70 }),
+  white:    () => mat(C.white,    { roughness: 0.65 }),
+  gray:     () => mat(C.lightGray,{ roughness: 0.70 }),
+  cyan:     () => mat(C.cyan,     { roughness: 0.35, metalness: 0.05, transparent: true, opacity: 0.88 }),
+  mint:     () => mat(C.mint,     { roughness: 0.80 }),
+  coral:    () => mat(C.coral,    { roughness: 0.75 }),
+  yellow:   () => mat(C.yellow,   { roughness: 0.80 }),
+  blue:     () => mat(C.blue,     { roughness: 0.65, metalness: 0.05 }),
+  dark:     () => mat(C.dark,     { roughness: 0.70 }),
+  grass:    () => mat(C.grass,    { roughness: 0.92 }),
+  trunk:    () => mat(C.trunk,    { roughness: 0.90 }),
+  foliage1: () => mat(C.foliage1, { roughness: 0.88 }),
+  foliage2: () => mat(C.foliage2, { roughness: 0.85 }),
+  lamp:     () => mat(C.lamp,     { roughness: 0.55, metalness: 0.25 }),
+  lampGlow: () => mat('#F5E8B8',  { roughness: 0.5, emissive: '#F5E8B8', emissiveIntensity: 0.6 }),
+  glass:    () => mat(C.cyan,     { roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.72 }),
+  tileFloor:() => mat('#E8ECEB',  { roughness: 0.55, metalness: 0.02 }),
+}
+
+// â”€â”€ Box mesh helper â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function B({ pos, size, color, castShadow = false, receiveShadow = false, emissive, emissiveIntensity, transparent, opacity }: {
   pos: [number, number, number]
   size: [number, number, number]
@@ -71,7 +106,7 @@ function B({ pos, size, color, castShadow = false, receiveShadow = false, emissi
   )
 }
 
-// ── Road segment ──────────────────────────────────────────────────────────────
+// â”€â”€ Road segment â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function RoadSegment({ from, to }: { from: [number, number]; to: [number, number] }) {
   const dx  = to[0] - from[0]
   const dz  = to[1] - from[1]
@@ -94,39 +129,39 @@ function RoadSegment({ from, to }: { from: [number, number]; to: [number, number
       {/* Road surface */}
       <mesh receiveShadow>
         <boxGeometry args={[len, 0.06, ROAD_WIDTH]} />
-        <meshLambertMaterial color={C.road} />
+        <meshStandardMaterial color={C.road} roughness={0.88} metalness={0.0} />
       </mesh>
       {/* Sidewalk L */}
       <mesh position={[0, 0.03, ROAD_WIDTH / 2 + 0.75]} receiveShadow>
         <boxGeometry args={[len, 0.06, 1.5]} />
-        <meshLambertMaterial color={C.sidewalk} />
+        <meshStandardMaterial color={C.sidewalk} roughness={0.85} metalness={0.0} />
       </mesh>
       {/* Sidewalk R */}
       <mesh position={[0, 0.03, -(ROAD_WIDTH / 2 + 0.75)]} receiveShadow>
         <boxGeometry args={[len, 0.06, 1.5]} />
-        <meshLambertMaterial color={C.sidewalk} />
+        <meshStandardMaterial color={C.sidewalk} roughness={0.85} metalness={0.0} />
       </mesh>
       {/* Edge lines */}
       <mesh position={[0, 0.065, ROAD_WIDTH / 2 - 0.08]}>
         <boxGeometry args={[len, 0.02, 0.12]} />
-        <meshLambertMaterial color={C.roadLine} />
+        <meshStandardMaterial color={C.roadLine} roughness={0.65} metalness={0.0} />
       </mesh>
       <mesh position={[0, 0.065, -(ROAD_WIDTH / 2 - 0.08)]}>
         <boxGeometry args={[len, 0.02, 0.12]} />
-        <meshLambertMaterial color={C.roadLine} />
+        <meshStandardMaterial color={C.roadLine} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Center dashes */}
       {dashes.map((offset, i) => (
         <mesh key={i} position={[offset, 0.065, 0]}>
           <boxGeometry args={[1.8, 0.02, 0.14]} />
-          <meshLambertMaterial color={C.roadLine} />
+          <meshStandardMaterial color={C.roadLine} roughness={0.65} metalness={0.0} />
         </mesh>
       ))}
     </group>
   )
 }
 
-// ── Intersection pad with zebra crossings ─────────────────────────────────────
+// â”€â”€ Intersection pad with zebra crossings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function Intersection({ x, z }: { x: number; z: number }) {
   const stripes = useMemo(() => {
     const r: { ox: number; oz: number; rY: number }[] = []
@@ -144,19 +179,19 @@ function Intersection({ x, z }: { x: number; z: number }) {
     <group position={[x, 0, z]}>
       <mesh position={[0, 0.03, 0]} receiveShadow>
         <boxGeometry args={[ROAD_WIDTH + 3, 0.065, ROAD_WIDTH + 3]} />
-        <meshLambertMaterial color={C.road} />
+        <meshStandardMaterial color={C.road} roughness={0.88} metalness={0.0} />
       </mesh>
       {stripes.map((s, i) => (
         <mesh key={i} position={[s.ox, 0.07, s.oz]}>
           <boxGeometry args={[0.35, 0.02, 1.0]} />
-          <meshLambertMaterial color={C.roadLine} />
+          <meshStandardMaterial color={C.roadLine} roughness={0.65} metalness={0.0} />
         </mesh>
       ))}
     </group>
   )
 }
 
-// ── MinimalistBuilding ────────────────────────────────────────────────────────
+// â”€â”€ MinimalistBuilding â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 interface BuildingProps {
   x: number; z: number
   w: number; d: number; floors: number
@@ -176,23 +211,23 @@ function MinimalistBuilding({ x, z, w, d, floors, accentColor = C.mint, roofStyl
       {/* Main body */}
       <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[w, h, d]} />
-        <meshLambertMaterial color={C.white} />
+        <meshStandardMaterial color={C.white} roughness={0.60} metalness={0.0} />
       </mesh>
       {/* Base trim */}
       <mesh position={[0, 0.12, 0]}>
         <boxGeometry args={[w + 0.1, 0.24, d + 0.1]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Roof slab */}
       <mesh position={[0, h + 0.18, 0]} castShadow>
         <boxGeometry args={[w + 0.3, 0.3, d + 0.3]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Roof equipment box */}
       {roofStyle === 'equipment' && (
         <mesh position={[0, h + 0.5, 0]} castShadow>
           <boxGeometry args={[w * 0.4, 0.5, d * 0.4]} />
-          <meshLambertMaterial color={C.lightGray} />
+          <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
         </mesh>
       )}
       {/* Parapet */}
@@ -200,18 +235,18 @@ function MinimalistBuilding({ x, z, w, d, floors, accentColor = C.mint, roofStyl
         <>
           <mesh position={[0, h + 0.5, d / 2 + 0.1]}>
             <boxGeometry args={[w + 0.3, 0.6, 0.2]} />
-            <meshLambertMaterial color={C.lightGray} />
+            <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
           </mesh>
           <mesh position={[0, h + 0.5, -(d / 2 + 0.1)]}>
             <boxGeometry args={[w + 0.3, 0.6, 0.2]} />
-            <meshLambertMaterial color={C.lightGray} />
+            <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
           </mesh>
         </>
       )}
       {/* Accent stripe */}
       <mesh position={[0, h - 0.6, d / 2 + 0.01]}>
         <boxGeometry args={[w, 0.22, 0.05]} />
-        <meshLambertMaterial color={accentColor} />
+        <meshStandardMaterial color={accentColor} />
       </mesh>
       {/* Windows front face */}
       {ww.map((fi) => {
@@ -224,12 +259,12 @@ function MinimalistBuilding({ x, z, w, d, floors, accentColor = C.mint, roofStyl
               {/* Window frame */}
               <mesh position={[wx, wy, d / 2 + 0.01]}>
                 <boxGeometry args={[0.75, 0.9, 0.06]} />
-                <meshLambertMaterial color={C.lightGray} />
+                <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
               </mesh>
               {/* Glass */}
               <mesh position={[wx, wy, d / 2 + 0.04]}>
                 <boxGeometry args={[0.58, 0.72, 0.04]} />
-                <meshLambertMaterial color={C.cyan} transparent opacity={0.85} />
+                <meshStandardMaterial color={C.cyan} roughness={0.08} metalness={0.08} transparent opacity={0.80} />
               </mesh>
             </group>
           )
@@ -240,11 +275,11 @@ function MinimalistBuilding({ x, z, w, d, floors, accentColor = C.mint, roofStyl
         <>
           <mesh position={[0, 1.1, d / 2 + 0.02]}>
             <boxGeometry args={[w * 0.7, 1.8, 0.07]} />
-            <meshLambertMaterial color={C.cyan} transparent opacity={0.8} />
+            <meshStandardMaterial color={C.cyan} transparent opacity={0.8} />
           </mesh>
           <mesh position={[0, 2.3, d / 2 + 0.02]}>
             <boxGeometry args={[w * 0.8, 0.5, 0.06]} />
-            <meshLambertMaterial color={accentColor} />
+            <meshStandardMaterial color={accentColor} />
           </mesh>
         </>
       )}
@@ -252,58 +287,58 @@ function MinimalistBuilding({ x, z, w, d, floors, accentColor = C.mint, roofStyl
       {hasBalcony && floors > 1 && (
         <mesh position={[0, 2.8 + 0.15, d / 2 + 0.5]}>
           <boxGeometry args={[w * 0.6, 0.12, 1.0]} />
-          <meshLambertMaterial color={C.lightGray} />
+          <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
         </mesh>
       )}
     </group>
   )
 }
 
-// ── Tree ──────────────────────────────────────────────────────────────────────
+// â”€â”€ Tree â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function Tree({ x, z, s = 1 }: { x: number; z: number; s?: number }) {
   return (
     <group position={[x, 0, z]} scale={[s, s, s]}>
       <mesh position={[0, 0.55, 0]}>
         <cylinderGeometry args={[0.14, 0.2, 1.1, 5]} />
-        <meshLambertMaterial color={C.trunk} />
+        <meshStandardMaterial color={C.trunk} roughness={0.90} metalness={0.0} />
       </mesh>
       <mesh position={[0, 1.9, 0]}>
         <coneGeometry args={[1.1, 1.5, 6]} />
-        <meshLambertMaterial color={C.foliage1} />
+        <meshStandardMaterial color={C.foliage1} roughness={0.90} metalness={0.0} />
       </mesh>
       <mesh position={[0, 2.9, 0]}>
         <coneGeometry args={[0.75, 1.1, 6]} />
-        <meshLambertMaterial color={C.foliage2} />
+        <meshStandardMaterial color={C.foliage2} roughness={0.90} metalness={0.0} />
       </mesh>
       <mesh position={[0, 3.6, 0]}>
         <coneGeometry args={[0.42, 0.8, 5]} />
-        <meshLambertMaterial color={C.foliage1} />
+        <meshStandardMaterial color={C.foliage1} roughness={0.90} metalness={0.0} />
       </mesh>
     </group>
   )
 }
 
-// ── Street lamp ───────────────────────────────────────────────────────────────
+// â”€â”€ Street lamp â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function StreetLamp({ x, z, dir = 1 }: { x: number; z: number; dir?: number }) {
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 1.9, 0]}>
         <cylinderGeometry args={[0.07, 0.11, 3.8, 6]} />
-        <meshLambertMaterial color={C.lamp} />
+        <meshStandardMaterial color={C.lamp} roughness={0.45} metalness={0.35} />
       </mesh>
       <mesh position={[dir * 0.4, 3.9, 0]}>
         <boxGeometry args={[0.8, 0.09, 0.09]} />
-        <meshLambertMaterial color={C.lamp} />
+        <meshStandardMaterial color={C.lamp} roughness={0.45} metalness={0.35} />
       </mesh>
       <mesh position={[dir * 0.82, 3.86, 0]}>
         <sphereGeometry args={[0.19, 7, 6]} />
-        <meshLambertMaterial color="#F5E8B8" emissive="#F5E8B8" emissiveIntensity={0.55} />
+        <meshStandardMaterial color="#F5E8B8" emissive="#F5E8B8" emissiveIntensity={0.55} />
       </mesh>
     </group>
   )
 }
 
-// ── NPC Pedestrian ────────────────────────────────────────────────────────────
+// â”€â”€ NPC Pedestrian â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const NPC_COATS = ['#E8923A', '#7BC47F', '#5B9FD4', '#E8534A', '#B884D4', '#F4B87A']
 
 function NPC({ x, z, rot = 0, ci = 0 }: { x: number; z: number; rot?: number; ci?: number }) {
@@ -313,109 +348,109 @@ function NPC({ x, z, rot = 0, ci = 0 }: { x: number; z: number; rot?: number; ci
       {/* Legs */}
       <mesh position={[-0.14, 0.55, 0]}>
         <boxGeometry args={[0.22, 1.1, 0.22]} />
-        <meshLambertMaterial color={C.dark} />
+        <meshStandardMaterial color={C.dark} roughness={0.70} metalness={0.0} />
       </mesh>
       <mesh position={[0.14, 0.55, 0]}>
         <boxGeometry args={[0.22, 1.1, 0.22]} />
-        <meshLambertMaterial color={C.dark} />
+        <meshStandardMaterial color={C.dark} roughness={0.70} metalness={0.0} />
       </mesh>
       {/* Body */}
       <mesh position={[0, 1.5, 0]}>
         <boxGeometry args={[0.6, 0.9, 0.42]} />
-        <meshLambertMaterial color={coat} />
+        <meshStandardMaterial color={coat} />
       </mesh>
       {/* Head */}
       <mesh position={[0, 2.25, 0]}>
         <sphereGeometry args={[0.32, 8, 7]} />
-        <meshLambertMaterial color="#F5CFA0" />
+        <meshStandardMaterial color="#F5CFA0" />
       </mesh>
     </group>
   )
 }
 
-// ── Bench ──────────────────────────────────────────────────────────────────────
+// â”€â”€ Bench â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function Bench({ x, z, rot = 0 }: { x: number; z: number; rot?: number }) {
   return (
     <group position={[x, 0, z]} rotation={[0, rot, 0]}>
       <mesh position={[0, 0.38, 0]}>
         <boxGeometry args={[1.4, 0.1, 0.42]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       <mesh position={[0, 0.65, -0.17]}>
         <boxGeometry args={[1.4, 0.4, 0.09]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {[-0.5, 0.5].map((ox, i) => (
         <mesh key={i} position={[ox, 0.18, 0]}>
           <boxGeometry args={[0.09, 0.36, 0.42]} />
-          <meshLambertMaterial color={C.dark} />
+          <meshStandardMaterial color={C.dark} roughness={0.70} metalness={0.0} />
         </mesh>
       ))}
     </group>
   )
 }
 
-// ── Planter ───────────────────────────────────────────────────────────────────
+// â”€â”€ Planter â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function Planter({ x, z }: { x: number; z: number }) {
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 0.25, 0]}>
         <cylinderGeometry args={[0.35, 0.28, 0.5, 7]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       <mesh position={[0, 0.58, 0]}>
         <sphereGeometry args={[0.38, 7, 6]} />
-        <meshLambertMaterial color={C.mint} />
+        <meshStandardMaterial color={C.mint} roughness={0.80} metalness={0.0} />
       </mesh>
     </group>
   )
 }
 
-// ── Traffic sign ──────────────────────────────────────────────────────────────
+// â”€â”€ Traffic sign â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function TrafficSign({ x, z, color = C.coral }: { x: number; z: number; color?: string }) {
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 1.1, 0]}>
         <cylinderGeometry args={[0.05, 0.06, 2.2, 5]} />
-        <meshLambertMaterial color={C.lamp} />
+        <meshStandardMaterial color={C.lamp} roughness={0.45} metalness={0.35} />
       </mesh>
       <mesh position={[0, 2.4, 0]}>
         <boxGeometry args={[0.65, 0.42, 0.07]} />
-        <meshLambertMaterial color={color} />
+        <meshStandardMaterial color={color} />
       </mesh>
       <mesh position={[0, 2.4, 0.04]}>
         <boxGeometry args={[0.5, 0.28, 0.04]} />
-        <meshLambertMaterial color={C.white} />
+        <meshStandardMaterial color={C.white} roughness={0.60} metalness={0.0} />
       </mesh>
     </group>
   )
 }
 
-// ── Hospital building ─────────────────────────────────────────────────────────
+// â”€â”€ Hospital building â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function HospitalBuilding() {
   return (
     <group>
       <mesh position={[0, 3.5, 0]} castShadow receiveShadow>
         <boxGeometry args={[9, 7, 7]} />
-        <meshLambertMaterial color={C.white} />
+        <meshStandardMaterial color={C.white} roughness={0.60} metalness={0.0} />
       </mesh>
       <mesh position={[0, 7.2, 0]}>
         <boxGeometry args={[9.3, 0.4, 7.3]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Blue accent stripe */}
       <mesh position={[0, 5.5, 3.52]}>
         <boxGeometry args={[9, 0.35, 0.08]} />
-        <meshLambertMaterial color={C.blue} />
+        <meshStandardMaterial color={C.blue} roughness={0.60} metalness={0.05} />
       </mesh>
       {/* Cross sign */}
       <mesh position={[0, 4.5, 3.6]}>
         <boxGeometry args={[1.1, 0.32, 0.1]} />
-        <meshLambertMaterial color="#E44" />
+        <meshStandardMaterial color="#E44" />
       </mesh>
       <mesh position={[0, 4.5, 3.6]}>
         <boxGeometry args={[0.32, 1.1, 0.1]} />
-        <meshLambertMaterial color="#E44" />
+        <meshStandardMaterial color="#E44" />
       </mesh>
       {/* Windows */}
       {[[-3, 2, 3.52], [-1, 2, 3.52], [1, 2, 3.52], [3, 2, 3.52],
@@ -423,121 +458,121 @@ function HospitalBuilding() {
         <group key={i}>
           <mesh position={[wx, wy, wz]}>
             <boxGeometry args={[0.9, 1.0, 0.07]} />
-            <meshLambertMaterial color={C.lightGray} />
+            <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
           </mesh>
           <mesh position={[wx, wy, wz + 0.04]}>
             <boxGeometry args={[0.68, 0.78, 0.05]} />
-            <meshLambertMaterial color={C.cyan} transparent opacity={0.85} />
+            <meshStandardMaterial color={C.cyan} roughness={0.08} metalness={0.08} transparent opacity={0.80} />
           </mesh>
         </group>
       ))}
       {/* Entrance */}
       <mesh position={[0, 1.3, 3.55]}>
         <boxGeometry args={[2.4, 2.6, 0.1]} />
-        <meshLambertMaterial color={C.cyan} transparent opacity={0.8} />
+        <meshStandardMaterial color={C.cyan} transparent opacity={0.8} />
       </mesh>
       {/* Helipad on roof */}
       <mesh position={[0, 7.45, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[2.0, 16]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       <mesh position={[0, 7.46, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[1.7, 2.0, 16]} />
-        <meshLambertMaterial color={C.yellow} />
+        <meshStandardMaterial color={C.yellow} roughness={0.80} metalness={0.0} />
       </mesh>
     </group>
   )
 }
 
-// ── Museum building ───────────────────────────────────────────────────────────
+// â”€â”€ Museum building â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function MuseumBuilding() {
   return (
     <group>
       <mesh position={[0, 4.0, 0]} castShadow receiveShadow>
         <boxGeometry args={[11, 8, 8]} />
-        <meshLambertMaterial color={C.white} />
+        <meshStandardMaterial color={C.white} roughness={0.60} metalness={0.0} />
       </mesh>
       {/* Grand columns */}
       {[-4, -2, 0, 2, 4].map((cx, i) => (
         <mesh key={i} position={[cx, 2.5, 4.1]} castShadow>
           <cylinderGeometry args={[0.22, 0.28, 5, 8]} />
-          <meshLambertMaterial color={C.lightGray} />
+          <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
         </mesh>
       ))}
       {/* Pediment */}
       <mesh position={[0, 8.5, 0]}>
         <boxGeometry args={[11.4, 0.5, 8.4]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       <mesh position={[0, 9.3, 0]}>
         <coneGeometry args={[6.5, 1.8, 4]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Yellow accent */}
       <mesh position={[0, 7.5, 4.02]}>
         <boxGeometry args={[7, 0.35, 0.08]} />
-        <meshLambertMaterial color={C.yellow} />
+        <meshStandardMaterial color={C.yellow} roughness={0.80} metalness={0.0} />
       </mesh>
       {/* Entrance steps */}
       {[0.1, 0.35, 0.6].map((sy, i) => (
         <mesh key={i} position={[0, sy, 4.2 + i * 0.4]}>
           <boxGeometry args={[4, 0.25, 0.8]} />
-          <meshLambertMaterial color={C.lightGray} />
+          <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
         </mesh>
       ))}
     </group>
   )
 }
 
-// ── Mall building ──────────────────────────────────────────────────────────────
+// â”€â”€ Mall building â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function MallBuilding() {
   return (
     <group>
       <mesh position={[0, 3.0, 0]} castShadow receiveShadow>
         <boxGeometry args={[10, 6, 8]} />
-        <meshLambertMaterial color={C.white} />
+        <meshStandardMaterial color={C.white} roughness={0.60} metalness={0.0} />
       </mesh>
       {/* Coral storefront band */}
       <mesh position={[0, 1.5, 4.02]}>
         <boxGeometry args={[10, 2.5, 0.1]} />
-        <meshLambertMaterial color="#FAE0D0" />
+        <meshStandardMaterial color="#FAE0D0" />
       </mesh>
       {/* Glass panels */}
       {[-3.5, -1.2, 1.2, 3.5].map((gx, i) => (
         <mesh key={i} position={[gx, 1.5, 4.08]}>
           <boxGeometry args={[1.8, 2.2, 0.06]} />
-          <meshLambertMaterial color={C.cyan} transparent opacity={0.82} />
+          <meshStandardMaterial color={C.cyan} roughness={0.08} metalness={0.08} transparent opacity={0.80} />
         </mesh>
       ))}
       {/* Sign */}
       <mesh position={[0, 5.2, 4.02]}>
         <boxGeometry args={[7, 0.7, 0.1]} />
-        <meshLambertMaterial color={C.coral} />
+        <meshStandardMaterial color={C.coral} roughness={0.75} metalness={0.0} />
       </mesh>
       <mesh position={[0, 6.2, 0]}>
         <boxGeometry args={[10.3, 0.4, 8.3]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
     </group>
   )
 }
 
-// ── Stadium building ──────────────────────────────────────────────────────────
+// â”€â”€ Stadium building â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function StadiumBuilding() {
   return (
     <group>
       <mesh position={[0, 1.5, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[6, 7, 3, 12]} />
-        <meshLambertMaterial color={C.white} />
+        <meshStandardMaterial color={C.white} roughness={0.60} metalness={0.0} />
       </mesh>
       <mesh position={[0, 3.2, 0]}>
         <cylinderGeometry args={[6.2, 6.2, 0.4, 12]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Roof overhang */}
       <mesh position={[0, 3.8, 0]}>
         <torusGeometry args={[6.0, 0.5, 5, 12]} />
-        <meshLambertMaterial color={C.blue} />
+        <meshStandardMaterial color={C.blue} roughness={0.60} metalness={0.05} />
       </mesh>
       {/* Entrance arches */}
       {[0, 1, 2, 3].map((i) => {
@@ -545,7 +580,7 @@ function StadiumBuilding() {
         return (
           <mesh key={i} position={[Math.cos(a) * 7, 1.5, Math.sin(a) * 7]}>
             <boxGeometry args={[1.5, 3, 0.4]} />
-            <meshLambertMaterial color={C.lightGray} />
+            <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
           </mesh>
         )
       })}
@@ -553,105 +588,105 @@ function StadiumBuilding() {
   )
 }
 
-// ── Police station ────────────────────────────────────────────────────────────
+// â”€â”€ Police station â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function PoliceBuilding() {
   return (
     <group>
       <mesh position={[0, 2.5, 0]} castShadow receiveShadow>
         <boxGeometry args={[7, 5, 5]} />
-        <meshLambertMaterial color={C.white} />
+        <meshStandardMaterial color={C.white} roughness={0.60} metalness={0.0} />
       </mesh>
       <mesh position={[0, 5.2, 0]}>
         <boxGeometry args={[7.3, 0.4, 5.3]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Blue stripe */}
       <mesh position={[0, 3.8, 2.52]}>
         <boxGeometry args={[7, 0.3, 0.07]} />
-        <meshLambertMaterial color={C.blue} />
+        <meshStandardMaterial color={C.blue} roughness={0.60} metalness={0.05} />
       </mesh>
       {/* Sign */}
       <mesh position={[0, 2.8, 2.6]}>
         <boxGeometry args={[3, 0.55, 0.08]} />
-        <meshLambertMaterial color={C.blue} />
+        <meshStandardMaterial color={C.blue} roughness={0.60} metalness={0.05} />
       </mesh>
       {/* Entrance */}
       <mesh position={[0, 1.3, 2.56]}>
         <boxGeometry args={[2, 2.5, 0.08]} />
-        <meshLambertMaterial color={C.cyan} transparent opacity={0.82} />
+        <meshStandardMaterial color={C.cyan} roughness={0.08} metalness={0.08} transparent opacity={0.80} />
       </mesh>
     </group>
   )
 }
 
-// ── Post office ───────────────────────────────────────────────────────────────
+// â”€â”€ Post office â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function PostBuilding() {
   return (
     <group>
       <mesh position={[0, 2.0, 0]} castShadow receiveShadow>
         <boxGeometry args={[6, 4, 5]} />
-        <meshLambertMaterial color={C.white} />
+        <meshStandardMaterial color={C.white} roughness={0.60} metalness={0.0} />
       </mesh>
       <mesh position={[0, 4.2, 0]}>
         <boxGeometry args={[6.3, 0.4, 5.3]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Orange/yellow accent */}
       <mesh position={[0, 3.2, 2.52]}>
         <boxGeometry args={[6, 0.3, 0.07]} />
-        <meshLambertMaterial color={C.yellow} />
+        <meshStandardMaterial color={C.yellow} roughness={0.80} metalness={0.0} />
       </mesh>
       <mesh position={[0, 2.4, 2.6]}>
         <boxGeometry args={[2.5, 0.5, 0.08]} />
-        <meshLambertMaterial color="#F4B87A" />
+        <meshStandardMaterial color="#F4B87A" />
       </mesh>
       <mesh position={[0, 1.3, 2.56]}>
         <boxGeometry args={[2, 2.5, 0.08]} />
-        <meshLambertMaterial color={C.cyan} transparent opacity={0.8} />
+        <meshStandardMaterial color={C.cyan} transparent opacity={0.8} />
       </mesh>
     </group>
   )
 }
 
-// ── Grass patch ───────────────────────────────────────────────────────────────
+// â”€â”€ Grass patch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function GrassPatch({ x, z, w, d }: { x: number; z: number; w: number; d: number }) {
   return (
     <mesh position={[x, 0.01, z]} receiveShadow>
       <boxGeometry args={[w, 0.06, d]} />
-      <meshLambertMaterial color={C.grass} />
+      <meshStandardMaterial color={C.grass} roughness={0.92} metalness={0.0} />
     </mesh>
   )
 }
 
-// ── Fountain ──────────────────────────────────────────────────────────────────
+// â”€â”€ Fountain â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function Fountain({ x, z }: { x: number; z: number }) {
   return (
     <group position={[x, 0, z]}>
       {/* Basin */}
       <mesh position={[0, 0.2, 0]}>
         <cylinderGeometry args={[2.0, 2.2, 0.4, 10]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Water */}
       <mesh position={[0, 0.38, 0]}>
         <cylinderGeometry args={[1.75, 1.75, 0.08, 10]} />
-        <meshLambertMaterial color={C.cyan} transparent opacity={0.75} />
+        <meshStandardMaterial color={C.cyan} transparent opacity={0.75} />
       </mesh>
       {/* Center pillar */}
       <mesh position={[0, 0.9, 0]}>
         <cylinderGeometry args={[0.18, 0.22, 1.2, 7]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
       {/* Top bowl */}
       <mesh position={[0, 1.6, 0]}>
         <cylinderGeometry args={[0.6, 0.65, 0.3, 8]} />
-        <meshLambertMaterial color={C.lightGray} />
+        <meshStandardMaterial color={C.lightGray} roughness={0.65} metalness={0.0} />
       </mesh>
     </group>
   )
 }
 
-// ── Main CityGround ───────────────────────────────────────────────────────────
+// â”€â”€ Main CityGround â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function CityGround() {
   const RL = ROAD_LINES  // [-42,-28,-14,0,14,28,42]
 
@@ -668,23 +703,23 @@ export default function CityGround() {
 
   return (
     <group>
-      {/* ── Ground plane ── */}
+      {/* â”€â”€ Ground plane â”€â”€ */}
       <mesh receiveShadow position={[0, -0.12, 0]}>
         <boxGeometry args={[110, 0.24, 110]} />
-        <meshLambertMaterial color={C.ground} />
+        <meshStandardMaterial color={C.ground} roughness={0.90} metalness={0.0} />
       </mesh>
 
-      {/* ── Roads ── */}
+      {/* â”€â”€ Roads â”€â”€ */}
       {roads.map((r, i) => (
         <RoadSegment key={i} from={r.from} to={r.to} />
       ))}
 
-      {/* ── Intersections ── */}
+      {/* â”€â”€ Intersections â”€â”€ */}
       {RL.flatMap((z) => RL.map((x) => ({ x, z }))).map(({ x, z }, i) => (
         <Intersection key={i} x={x} z={z} />
       ))}
 
-      {/* ── Grass patches between roads ── */}
+      {/* â”€â”€ Grass patches between roads â”€â”€ */}
       {/* Inner blocks */}
       {[
         [-21, -21], [21, -21], [-21, 21],  // near destinations
@@ -699,10 +734,10 @@ export default function CityGround() {
         <GrassPatch key={`gc${i}`} x={x} z={z} w={10} d={10} />
       ))}
 
-      {/* ── DESTINATION buildings (positioned by Destinations.tsx) ── */}
-      {/* Just grass padding — actual buildings rendered separately */}
+      {/* â”€â”€ DESTINATION buildings (positioned by Destinations.tsx) â”€â”€ */}
+      {/* Just grass padding â€” actual buildings rendered separately */}
 
-      {/* ── Special buildings ── */}
+      {/* â”€â”€ Special buildings â”€â”€ */}
       {/* Hospital at (-35, -35) */}
       <group position={[-35, 0, -35]}>
         <HospitalBuilding />
@@ -728,7 +763,7 @@ export default function CityGround() {
         <PostBuilding />
       </group>
 
-      {/* ── Decorative buildings ── */}
+      {/* â”€â”€ Decorative buildings â”€â”€ */}
       {/* NW mid */}
       <MinimalistBuilding x={-21} z={-7} w={4} d={4} floors={2} accentColor={C.blue} hasStorefront />
       <MinimalistBuilding x={-21} z={7} w={5} d={3.5} floors={3} accentColor={C.mint} roofStyle="parapet" />
@@ -772,7 +807,7 @@ export default function CityGround() {
       <MinimalistBuilding x={-21} z={42} w={4} d={4} floors={2} accentColor={C.yellow} />
       <MinimalistBuilding x={21} z={42} w={4} d={4} floors={1} accentColor={C.blue} hasStorefront />
 
-      {/* ── Trees (spread across the expanded city) ── */}
+      {/* â”€â”€ Trees (spread across the expanded city) â”€â”€ */}
       {[
         // Near inner roads
         [-11, -11], [11, -11], [-11, 11], [11, 11],
@@ -793,7 +828,7 @@ export default function CityGround() {
         <Tree key={i} x={x} z={z} s={0.85 + (i % 3) * 0.1} />
       ))}
 
-      {/* ── Street lamps ── */}
+      {/* â”€â”€ Street lamps â”€â”€ */}
       {[
         // Center roads
         [-2, -10], [2, -10], [-2, 10], [2, 10],
@@ -804,14 +839,14 @@ export default function CityGround() {
         // -28/+28 roads
         [-2, -38], [2, -38], [-2, 38], [2, 38],
         [-38, -2], [-38, 2], [38, -2], [38, 2],
-        // ±42 roads
+        // Â±42 roads
         [-2, -44], [2, -44], [-2, 44], [2, 44],
         [-44, -2], [-44, 2], [44, -2], [44, 2],
       ].map(([x, z], i) => (
         <StreetLamp key={i} x={x} z={z} dir={x < 0 ? 1 : -1} />
       ))}
 
-      {/* ── Traffic signs ── */}
+      {/* â”€â”€ Traffic signs â”€â”€ */}
       {[
         [-3.5, -12], [3.5, -12], [-3.5, 12], [3.5, 12],
         [-12, -3.5], [-12, 3.5], [12, -3.5], [12, 3.5],
@@ -819,7 +854,7 @@ export default function CityGround() {
         <TrafficSign key={i} x={x} z={z} color={i % 2 === 0 ? C.blue : C.coral} />
       ))}
 
-      {/* ── NPCs (pedestrians) ── */}
+      {/* â”€â”€ NPCs (pedestrians) â”€â”€ */}
       {[
         { x: -5, z: -3, rot: 0.3, ci: 0 },
         { x: 5, z: 3, rot: -0.5, ci: 1 },
@@ -836,7 +871,7 @@ export default function CityGround() {
         <NPC key={i} {...p} />
       ))}
 
-      {/* ── Benches ── */}
+      {/* â”€â”€ Benches â”€â”€ */}
       {[
         [-5, -12], [5, -12], [-5, 12], [5, 12],
         [-12, -5], [-12, 5], [12, -5], [12, 5],
@@ -845,7 +880,7 @@ export default function CityGround() {
         <Bench key={i} x={x} z={z} rot={(i % 4) * Math.PI / 2} />
       ))}
 
-      {/* ── Planters ── */}
+      {/* â”€â”€ Planters â”€â”€ */}
       {[
         [-4, -12], [4, -12], [-4, 12], [4, 12],
         [-12, -4], [-12, 4], [12, -4], [12, 4],
@@ -855,10 +890,12 @@ export default function CityGround() {
         <Planter key={i} x={x} z={z} />
       ))}
 
-      {/* ── Fountains ── */}
+      {/* â”€â”€ Fountains â”€â”€ */}
       <Fountain x={0} z={-35} />
       <Fountain x={-35} z={21} />
 
     </group>
   )
 }
+
+

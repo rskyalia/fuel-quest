@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react'
 import { Canvas } from '@react-three/fiber'
+import * as THREE from 'three'
 import CityGround from './CityGround'
 import GasStation from './GasStation'
 import Destinations from './Destinations'
@@ -9,63 +10,60 @@ import NavigationArrows from './NavigationArrows'
 import BuildingLabels from './BuildingLabels'
 import { useGameStore } from '../../store/gameStore'
 
-// ── Lighting tuned for white minimalist city ──────────────────────────────────
-// Key: soft directional sun from NW-high, fill from SE, strong ambient
+// ── Lighting rig ─────────────────────────────────────────────────────────────
+// Goal: crisp white architecture with soft isometric shadows, no fog blindness.
 function SceneLights() {
   return (
     <>
-      {/* Sky ambient — warm daylight */}
-      <ambientLight intensity={0.90} color="#F0F4F7" />
+      {/* Broad ambient — keeps white surfaces visible from all angles */}
+      <ambientLight intensity={1.1} color="#F5F8FA" />
 
-      {/* Sun — primary shadows, NW-high angle */}
+      {/* Primary sun — NW-high, casts crisp isometric shadows */}
       <directionalLight
-        position={[30, 45, 25]}
-        intensity={1.4}
-        color="#FFF8F0"
+        position={[40, 60, 30]}
+        intensity={1.6}
+        color="#FFF6E8"
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={4096}
+        shadow-mapSize-height={4096}
         shadow-camera-near={1}
-        shadow-camera-far={140}
-        shadow-camera-left={-55}
-        shadow-camera-right={55}
-        shadow-camera-top={55}
-        shadow-camera-bottom={-55}
-        shadow-bias={-0.0005}
+        shadow-camera-far={220}
+        shadow-camera-left={-70}
+        shadow-camera-right={70}
+        shadow-camera-top={70}
+        shadow-camera-bottom={-70}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.02}
       />
 
-      {/* Fill light from SE — softens harsh shadows on white surfaces */}
+      {/* SE fill — eliminates harsh black shadows on white walls */}
       <directionalLight
-        position={[-20, 25, -15]}
-        intensity={0.55}
-        color="#D8EAF5"
+        position={[-30, 35, -20]}
+        intensity={0.65}
+        color="#C8DDEF"
       />
 
-      {/* Bounce light from ground plane */}
+      {/* Warm bounce from ground */}
       <directionalLight
-        position={[0, -5, 0]}
-        intensity={0.18}
-        color="#E8F0EC"
+        position={[0, -8, 0]}
+        intensity={0.22}
+        color="#E8F2EC"
+      />
+
+      {/* Sky hemisphere — rich sky-to-ground gradient */}
+      <hemisphereLight
+        args={['#B8D8F0', '#D0E8D8', 0.55]}
       />
     </>
   )
 }
 
-// Sky hemisphere — warm sky top, cool ground bottom
-function SkyHemisphere() {
-  return (
-    <hemisphereLight
-      args={['#C8DFF0', '#DDE8E2', 0.45]}
-    />
-  )
-}
-
-// Very soft background sphere (not a bright blue box)
+// Sky dome — large enough to never clip at any camera position
 function SkyDome() {
   return (
-    <mesh>
-      <sphereGeometry args={[220, 16, 8]} />
-      <meshBasicMaterial color="#D6E8F2" side={2} />
+    <mesh renderOrder={-1}>
+      <sphereGeometry args={[300, 24, 10]} />
+      <meshBasicMaterial color="#C8DFF0" side={THREE.BackSide} depthWrite={false} />
     </mesh>
   )
 }
@@ -73,7 +71,7 @@ function SkyDome() {
 function LoadingPlaceholder() {
   return (
     <mesh>
-      <boxGeometry args={[1, 1, 1]} />
+      <boxGeometry args={[2, 2, 2]} />
       <meshBasicMaterial color="#A8CDBB" />
     </mesh>
   )
@@ -83,31 +81,40 @@ export default function GameScene() {
   const gameState = useGameStore((s) => s.gameState)
   const settings  = useGameStore((s) => s.settings)
 
-  const shadowsEnabled = settings.graphicsQuality !== 'low'
+  const isHigh   = settings.graphicsQuality === 'high'
+  const isMedium = settings.graphicsQuality === 'medium'
+  const isLow    = settings.graphicsQuality === 'low'
 
   return (
     <Canvas
       className="game-canvas"
-      camera={{ position: [60, 60, 60], fov: 5, near: 1, far: 500 }}
-      shadows={shadowsEnabled}
+      // Initial camera — IsometricCamera overrides this every frame
+      camera={{ position: [65, 50, 65], fov: 18, near: 0.5, far: 600 }}
+      shadows={!isLow}
       gl={{
-        antialias: settings.graphicsQuality !== 'low',
+        antialias: !isLow,
         powerPreference: 'high-performance',
         alpha: false,
-        toneMapping: 1, // ACESFilmicToneMapping = 4 is vivid; LinearToneMapping = 1 keeps whites clean
-        toneMappingExposure: 1.0,
+        // ACESFilmic gives rich, slightly warm tone — perfect for the pastel city
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: isHigh ? 1.1 : 1.0,
+        // High pixel ratio for sharp rendering on retina displays
+        ...(isHigh && { pixelRatio: Math.min(window.devicePixelRatio, 2) }),
       }}
     >
-      <color attach="background" args={['#D6E8F2']} />
+      <color attach="background" args={['#C8DFF0']} />
 
       <SceneLights />
-      <SkyHemisphere />
       <SkyDome />
 
-      {/* Very subtle fog — just enough to fade distant edges */}
-      {settings.graphicsQuality !== 'low' && (
-        <fog attach="fog" args={['#D6E8F2', 80, 160]} />
-      )}
+      {/*
+        ── FOG ──
+        Fog start/end must be BEYOND the camera distance (90 units).
+        We only add it to soften the very edges of the map — not the city itself.
+        Low quality: no fog. Medium: start 180, end 320. High: start 220, end 400.
+      */}
+      {isMedium && <fog attach="fog" args={['#C8DFF0', 180, 320]} />}
+      {isHigh   && <fog attach="fog" args={['#C8DFF0', 220, 400]} />}
 
       <Suspense fallback={<LoadingPlaceholder />}>
         <CityGround />

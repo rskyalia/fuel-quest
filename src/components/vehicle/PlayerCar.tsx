@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useMemo } from 'react'
+﻿import React, { useRef, useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGameStore, FUEL_CONSUMPTION_RATE } from '../../store/gameStore'
@@ -6,19 +6,19 @@ import { GAS_STATION_POSITION, GAS_STATION_RADIUS } from '../scene/GasStation'
 import { DESTINATIONS } from '../../data/missions'
 import { STARTING_POSITION, isOnRoad, MAP_BOUND } from '../../systems/roadNetwork'
 
-// ── Shared input state (module-level, never triggers React re-renders) ────────
+// â”€â”€ Shared input state (module-level, never triggers React re-renders) â”€â”€â”€â”€â”€â”€â”€â”€
 const keys: Record<string, boolean> = {}
 
-// ── Car position shared with the camera ───────────────────────────────────────
+// â”€â”€ Car position shared with the camera â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const carPositionRef = { current: STARTING_POSITION.clone() }
 
 const CAR_SPEED      = 10
 const TURN_SPEED     = 2.6
 const ARRIVAL_RADIUS = 9
 
-// ── Upgraded low-poly car body (white minimalist, coral player car) ───────────
+// â”€â”€ Upgraded low-poly car body (white minimalist, coral player car) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Matches the reference: compact rounded-box SUV silhouette, white/pastel palette
-const BODY_COLOR   = '#E88C87'  // coral – player car stands out on white city
+const BODY_COLOR   = '#E88C87'  // coral â€“ player car stands out on white city
 const BODY_DARK    = '#D47872'  // slightly darker for cabin
 const GLASS_COLOR  = '#B9D6D9'  // cyan windows
 const TRIM_COLOR   = '#DDE2E0'  // light gray bumpers / trim
@@ -29,114 +29,114 @@ const DARK         = '#48545A'  // dark details
 function CarBody() {
   return (
     <group>
-      {/* ── Lower body / chassis ── */}
+      {/* â”€â”€ Lower body / chassis â”€â”€ */}
       <mesh position={[0, 0.38, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.72, 0.46, 3.0]} />
-        <meshLambertMaterial color={BODY_COLOR} />
+        <meshStandardMaterial color={BODY_COLOR} roughness={0.30} metalness={0.18} />
       </mesh>
 
-      {/* ── Cabin / greenhouse ── */}
+      {/* â”€â”€ Cabin / greenhouse â”€â”€ */}
       <mesh position={[0, 0.86, -0.14]} castShadow>
         <boxGeometry args={[1.42, 0.60, 1.72]} />
-        <meshLambertMaterial color={BODY_DARK} />
+        <meshStandardMaterial color={BODY_DARK} roughness={0.32} metalness={0.15} />
       </mesh>
 
-      {/* ── Windshield (front) ── */}
+      {/* â”€â”€ Windshield (front) â”€â”€ */}
       <mesh position={[0, 0.88, 0.75]}>
         <boxGeometry args={[1.22, 0.54, 0.07]} />
-        <meshLambertMaterial color={GLASS_COLOR} transparent opacity={0.88} />
+        <meshStandardMaterial color={GLASS_COLOR} roughness={0.05} metalness={0.10} transparent opacity={0.82} />
       </mesh>
 
-      {/* ── Rear windshield ── */}
+      {/* â”€â”€ Rear windshield â”€â”€ */}
       <mesh position={[0, 0.88, -0.98]}>
         <boxGeometry args={[1.22, 0.44, 0.07]} />
-        <meshLambertMaterial color={GLASS_COLOR} transparent opacity={0.82} />
+        <meshStandardMaterial color={GLASS_COLOR} roughness={0.05} metalness={0.10} transparent opacity={0.82} />
       </mesh>
 
-      {/* ── Side windows (left) ── */}
+      {/* â”€â”€ Side windows (left) â”€â”€ */}
       <mesh position={[-0.717, 0.88, -0.14]}>
         <boxGeometry args={[0.07, 0.44, 1.08]} />
-        <meshLambertMaterial color={GLASS_COLOR} transparent opacity={0.78} />
+        <meshStandardMaterial color={GLASS_COLOR} roughness={0.05} metalness={0.10} transparent opacity={0.75} />
       </mesh>
 
-      {/* ── Side windows (right) ── */}
+      {/* â”€â”€ Side windows (right) â”€â”€ */}
       <mesh position={[0.717, 0.88, -0.14]}>
         <boxGeometry args={[0.07, 0.44, 1.08]} />
-        <meshLambertMaterial color={GLASS_COLOR} transparent opacity={0.78} />
+        <meshStandardMaterial color={GLASS_COLOR} roughness={0.05} metalness={0.10} transparent opacity={0.75} />
       </mesh>
 
-      {/* ── Roof ── */}
+      {/* â”€â”€ Roof â”€â”€ */}
       <mesh position={[0, 1.19, -0.14]}>
         <boxGeometry args={[1.42, 0.08, 1.72]} />
-        <meshLambertMaterial color={BODY_COLOR} />
+        <meshStandardMaterial color={BODY_COLOR} roughness={0.30} metalness={0.18} />
       </mesh>
 
-      {/* ── Roof rack (decorative bar) ── */}
+      {/* â”€â”€ Roof rack (decorative bar) â”€â”€ */}
       <mesh position={[0, 1.26, -0.14]}>
         <boxGeometry args={[1.1, 0.06, 1.1]} />
-        <meshLambertMaterial color={TRIM_COLOR} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.55} metalness={0.10} />
       </mesh>
 
-      {/* ── Front bumper ── */}
+      {/* â”€â”€ Front bumper â”€â”€ */}
       <mesh position={[0, 0.24, 1.52]}>
         <boxGeometry args={[1.6, 0.20, 0.16]} />
-        <meshLambertMaterial color={TRIM_COLOR} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.55} metalness={0.10} />
       </mesh>
 
-      {/* ── Rear bumper ── */}
+      {/* â”€â”€ Rear bumper â”€â”€ */}
       <mesh position={[0, 0.24, -1.52]}>
         <boxGeometry args={[1.6, 0.20, 0.16]} />
-        <meshLambertMaterial color={TRIM_COLOR} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.55} metalness={0.10} />
       </mesh>
 
-      {/* ── Front grille ── */}
+      {/* â”€â”€ Front grille â”€â”€ */}
       <mesh position={[0, 0.38, 1.515]}>
         <boxGeometry args={[0.9, 0.18, 0.05]} />
-        <meshLambertMaterial color={DARK} />
+        <meshStandardMaterial color={DARK} roughness={0.65} metalness={0.0} />
       </mesh>
 
-      {/* ── Headlights (L) ── */}
+      {/* â”€â”€ Headlights (L) â”€â”€ */}
       <mesh position={[-0.56, 0.44, 1.52]}>
         <boxGeometry args={[0.30, 0.16, 0.06]} />
-        <meshLambertMaterial color={LIGHT_FRONT} emissive={LIGHT_FRONT} emissiveIntensity={0.8} />
+        <meshStandardMaterial color={LIGHT_FRONT} emissive={LIGHT_FRONT} emissiveIntensity={0.8} roughness={0.20} metalness={0.0} />
       </mesh>
-      {/* ── Headlights (R) ── */}
+      {/* â”€â”€ Headlights (R) â”€â”€ */}
       <mesh position={[0.56, 0.44, 1.52]}>
         <boxGeometry args={[0.30, 0.16, 0.06]} />
-        <meshLambertMaterial color={LIGHT_FRONT} emissive={LIGHT_FRONT} emissiveIntensity={0.8} />
+        <meshStandardMaterial color={LIGHT_FRONT} emissive={LIGHT_FRONT} emissiveIntensity={0.8} roughness={0.20} metalness={0.0} />
       </mesh>
 
-      {/* ── Taillights (L) ── */}
+      {/* â”€â”€ Taillights (L) â”€â”€ */}
       <mesh position={[-0.56, 0.44, -1.52]}>
         <boxGeometry args={[0.26, 0.13, 0.06]} />
-        <meshLambertMaterial color="#FF4422" emissive="#FF2200" emissiveIntensity={0.6} />
+        <meshStandardMaterial color="#FF4422" emissive="#FF2200" emissiveIntensity={0.6} roughness={0.20} metalness={0.0} />
       </mesh>
-      {/* ── Taillights (R) ── */}
+      {/* â”€â”€ Taillights (R) â”€â”€ */}
       <mesh position={[0.56, 0.44, -1.52]}>
         <boxGeometry args={[0.26, 0.13, 0.06]} />
-        <meshLambertMaterial color="#FF4422" emissive="#FF2200" emissiveIntensity={0.6} />
+        <meshStandardMaterial color="#FF4422" emissive="#FF2200" emissiveIntensity={0.6} roughness={0.20} metalness={0.0} />
       </mesh>
 
-      {/* ── Side mirrors (L) ── */}
+      {/* â”€â”€ Side mirrors (L) â”€â”€ */}
       <mesh position={[-0.95, 0.80, 0.52]}>
         <boxGeometry args={[0.16, 0.10, 0.22]} />
-        <meshLambertMaterial color={BODY_DARK} />
+        <meshStandardMaterial color={BODY_DARK} roughness={0.32} metalness={0.15} />
       </mesh>
-      {/* ── Side mirrors (R) ── */}
+      {/* â”€â”€ Side mirrors (R) â”€â”€ */}
       <mesh position={[0.95, 0.80, 0.52]}>
         <boxGeometry args={[0.16, 0.10, 0.22]} />
-        <meshLambertMaterial color={BODY_DARK} />
+        <meshStandardMaterial color={BODY_DARK} roughness={0.32} metalness={0.15} />
       </mesh>
 
-      {/* ── Door line trim (L) ── */}
+      {/* â”€â”€ Door line trim (L) â”€â”€ */}
       <mesh position={[-0.862, 0.44, -0.14]}>
         <boxGeometry args={[0.04, 0.06, 2.6]} />
-        <meshLambertMaterial color={TRIM_COLOR} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.55} metalness={0.10} />
       </mesh>
-      {/* ── Door line trim (R) ── */}
+      {/* â”€â”€ Door line trim (R) â”€â”€ */}
       <mesh position={[0.862, 0.44, -0.14]}>
         <boxGeometry args={[0.04, 0.06, 2.6]} />
-        <meshLambertMaterial color={TRIM_COLOR} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.55} metalness={0.10} />
       </mesh>
     </group>
   )
@@ -154,17 +154,17 @@ function Wheel({
       {/* Tire */}
       <mesh ref={wheelRef} rotation={[0, 0, Math.PI / 2]} castShadow>
         <cylinderGeometry args={[0.30, 0.30, 0.22, 10]} />
-        <meshLambertMaterial color="#2E3A3F" />
+        <meshStandardMaterial color="#2E3A3F" roughness={0.90} metalness={0.0} />
       </mesh>
       {/* Rim outer ring */}
       <mesh rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[0.21, 0.21, 0.24, 8]} />
-        <meshLambertMaterial color="#C8D0D2" />
+        <meshStandardMaterial color="#C8D0D2" roughness={0.40} metalness={0.55} />
       </mesh>
       {/* Center hub */}
       <mesh rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[0.07, 0.07, 0.25, 6]} />
-        <meshLambertMaterial color="#9AABAF" />
+        <meshStandardMaterial color="#9AABAF" roughness={0.35} metalness={0.50} />
       </mesh>
     </group>
   )
@@ -270,7 +270,7 @@ function SmokeEffect() {
   )
 }
 
-// ── Main vehicle controller ──────────────────────────────────────────────────
+// â”€â”€ Main vehicle controller â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function PlayerCar() {
   const groupRef = useRef<THREE.Group>(null)
   const posRef = useRef(STARTING_POSITION.clone())
@@ -291,7 +291,7 @@ export default function PlayerCar() {
     Object.keys(keys).forEach((k) => (keys[k] = false))
   }, [runId])
 
-  // ── Keyboard input ─────────────────────────────────────────────────────────
+  // â”€â”€ Keyboard input â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase()
@@ -311,7 +311,7 @@ export default function PlayerCar() {
     }
   }, [])
 
-  // ── Mobile / touch key bridge ──────────────────────────────────────────────
+  // â”€â”€ Mobile / touch key bridge â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     ;(window as any).__fqKeyDown = (k: string) => {
       keys[k] = true
@@ -321,7 +321,7 @@ export default function PlayerCar() {
     }
   }, [])
 
-  // ── Auto-resume after the refueling animation ──────────────────────────────
+  // â”€â”€ Auto-resume after the refueling animation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (gameState !== 'REFUELING') return
     const t = setTimeout(() => {
@@ -351,7 +351,7 @@ export default function PlayerCar() {
       }
     }
 
-    // ── Movement with road-corridor collision ──
+    // â”€â”€ Movement with road-corridor collision â”€â”€
     const fwd = keys['w'] || keys['arrowup']
     const bwd = keys['s'] || keys['arrowdown']
     const left = keys['a'] || keys['arrowleft']
@@ -385,21 +385,21 @@ export default function PlayerCar() {
         posRef.current.z = cz
         moved = 1
       }
-      // else: blocked by buildings — stay put
+      // else: blocked by buildings â€” stay put
     }
 
     groupRef.current.position.lerp(posRef.current, 0.35)
     groupRef.current.rotation.y = rotRef.current
     carPositionRef.current.copy(groupRef.current.position)
 
-    // ── Fuel consumption (only while actually moving) ──
+    // â”€â”€ Fuel consumption (only while actually moving) â”€â”€
     const dist = groupRef.current.position.distanceTo(prevPosRef.current)
     prevPosRef.current.copy(groupRef.current.position)
     if (moved && dist > 0.001) {
       st.consumeFuel(dist * FUEL_CONSUMPTION_RATE)
     }
 
-    // ── Gas station proximity ──
+    // â”€â”€ Gas station proximity â”€â”€
     const dStation = groupRef.current.position.distanceTo(GAS_STATION_POSITION)
     if (dStation < GAS_STATION_RADIUS && st.gameState === 'PLAYING') {
       st.setGameState('APPROACHING_STATION')
@@ -407,7 +407,7 @@ export default function PlayerCar() {
       st.setGameState('PLAYING')
     }
 
-    // ── Destination arrival (verified by vehicle position) ──
+    // â”€â”€ Destination arrival (verified by vehicle position) â”€â”€
     const activeMission = st.missions.find((m) => m.active && !m.completed)
     if (activeMission) {
       const dest = DESTINATIONS.find((d) => d.id === activeMission.destinationId)
@@ -424,3 +424,5 @@ export default function PlayerCar() {
     </group>
   )
 }
+
+
