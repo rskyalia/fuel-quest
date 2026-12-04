@@ -117,7 +117,7 @@ export default function MainMenu() {
 
   // ── SETTINGS ───────────────────────────────────────────────────────────────
   if (screen === 'settings') {
-    const fovLabel = settings.cameraFov <= 4 ? 'Sempit (Dekat)' : settings.cameraFov <= 7 ? 'Normal' : 'Lebar (Jauh)'
+    const fovLabel = settings.cameraFov <= 12 ? 'Dekat' : settings.cameraFov <= 20 ? 'Normal' : 'Jauh'
     return (
       <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, background: 'rgba(214,232,242,0.72)', backdropFilter: 'blur(8px)' }}>
         <div style={{ ...glass, borderRadius: 24, padding: 32, maxWidth: 420, width: '100%', margin: '0 16px' }} className="animate-scaleIn">
@@ -154,12 +154,12 @@ export default function MainMenu() {
                 </div>
                 <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: 11, color: '#E88C87' }}>{fovLabel}</span>
               </div>
-              <input type="range" min="2" max="13" step="0.5" value={settings.cameraFov}
+              <input type="range" min="8" max="30" step="1" value={settings.cameraFov}
                 onChange={(e) => updateSettings({ cameraFov: parseFloat(e.target.value) })}
                 style={{ width: '100%', accentColor: '#E88C87' }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                <span style={{ fontFamily: 'Nunito, sans-serif', fontSize: 10, color: '#7A9099' }}>Sempit (Dekat)</span>
-                <span style={{ fontFamily: 'Nunito, sans-serif', fontSize: 10, color: '#7A9099' }}>Lebar (Jauh)</span>
+                <span style={{ fontFamily: 'Nunito, sans-serif', fontSize: 10, color: '#7A9099' }}>Dekat (Sempit)</span>
+                <span style={{ fontFamily: 'Nunito, sans-serif', fontSize: 10, color: '#7A9099' }}>Jauh (Lebar)</span>
               </div>
             </div>
 

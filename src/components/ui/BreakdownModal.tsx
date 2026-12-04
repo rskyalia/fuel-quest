@@ -1,5 +1,34 @@
 import React, { useEffect, useRef } from 'react'
+import { Car, Fuel, Wind, RefreshCw, Flame } from 'lucide-react'
 import { useGameStore } from '../../store/gameStore'
+import { sfx } from '../../systems/audio'
+
+const panelStyle: React.CSSProperties = {
+  background: 'rgba(255,255,255,0.97)',
+  border: '1px solid rgba(221,226,224,0.6)',
+  borderRadius: 24,
+  overflow: 'hidden',
+  boxShadow: '0 20px 60px rgba(0,0,0,0.18)',
+  fontFamily: 'Nunito, sans-serif',
+}
+
+// Animated smoke dots
+function SmokeDots() {
+  return (
+    <div style={{ display: 'flex', gap: 5, justifyContent: 'center', margin: '12px 0', opacity: 0.4 }}>
+      {[0, 0.4, 0.8].map((delay) => (
+        <div
+          key={delay}
+          style={{
+            width: 10, height: 10, borderRadius: '50%',
+            background: '#9AABAF',
+            animation: `smoke 2s ease-out ${delay}s infinite`,
+          }}
+        />
+      ))}
+    </div>
+  )
+}
 
 export default function BreakdownModal() {
   const gameState       = useGameStore((s) => s.gameState)
@@ -20,89 +49,112 @@ export default function BreakdownModal() {
 
   const outOfFuel = breakdownReason === 'out_of_fuel'
 
+  // Colors vary by breakdown type
+  const accentColor  = outOfFuel ? '#F6D982' : '#E88C87'
+  const accentBg     = outOfFuel
+    ? 'linear-gradient(135deg, rgba(246,217,130,0.22), rgba(246,217,130,0.06))'
+    : 'linear-gradient(135deg, rgba(232,140,135,0.22), rgba(232,140,135,0.06))'
+  const HeaderIcon   = outOfFuel ? Fuel : Car
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center"
       style={{ background: 'rgba(72,84,90,0.6)', backdropFilter: 'blur(6px)' }}
     >
       <div className="animate-scaleIn w-full max-w-sm mx-4" ref={shakeRef}>
-        <div
-          className="rounded-3xl shadow-2xl overflow-hidden"
-          style={{ background: 'rgba(255,255,255,0.97)', border: '1px solid rgba(221,226,224,0.6)' }}
-        >
+        <div style={panelStyle}>
 
-          {/* Header */}
-          <div
-            className="px-6 pt-8 pb-5 text-center"
-            style={{
-              background: outOfFuel
-                ? 'linear-gradient(135deg, rgba(246,217,130,0.3), rgba(246,217,130,0.1))'
-                : 'linear-gradient(135deg, rgba(232,140,135,0.3), rgba(232,140,135,0.1))',
-              borderBottom: `1px solid ${outOfFuel ? 'rgba(246,217,130,0.4)' : 'rgba(232,140,135,0.3)'}`,
-            }}
-          >
-            {/* Animated car + smoke */}
-            <div className="relative inline-block mb-4">
-              <div className="flex justify-center gap-1 absolute -top-5 left-1/2 -translate-x-1/2">
-                {[0, 1, 2].map((i) => (
-                  <div
-                    key={i}
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{
-                      background: '#9AABAF',
-                      animation: `smoke 1.6s ease-out ${i * 0.35}s infinite`,
-                    }}
-                  />
+          {/* ── Header ── */}
+          <div style={{
+            padding: '28px 24px 20px',
+            textAlign: 'center',
+            background: accentBg,
+            borderBottom: `1px solid ${accentColor}40`,
+          }}>
+            {/* Smoke above icon */}
+            <div style={{ position: 'relative', display: 'inline-block', marginBottom: 12 }}>
+              {/* Floating smoke particles */}
+              <div style={{ position: 'absolute', top: -20, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 5 }}>
+                {[0, 0.3, 0.6].map((d) => (
+                  <div key={d} style={{
+                    width: 8, height: 8, borderRadius: '50%',
+                    background: '#9AABAF',
+                    animation: `smoke 1.5s ease-out ${d}s infinite`,
+                  }} />
                 ))}
               </div>
-              <div className="text-6xl" style={{ filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.12))' }}>
-                {outOfFuel ? '🛢️' : '🚗'}
+
+              {/* Main icon in colored circle */}
+              <div style={{
+                width: 72, height: 72, borderRadius: 22,
+                background: `${accentColor}22`,
+                border: `2px solid ${accentColor}50`,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <HeaderIcon size={34} color={accentColor} strokeWidth={1.6} />
+              </div>
+
+              {/* Wind/flame badge */}
+              <div style={{
+                position: 'absolute', bottom: -4, right: -4,
+                width: 24, height: 24, borderRadius: 8,
+                background: '#fff',
+                border: `1.5px solid ${accentColor}60`,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                {outOfFuel
+                  ? <Flame size={12} color={accentColor} strokeWidth={2} />
+                  : <Wind size={12} color={accentColor} strokeWidth={2} />
+                }
               </div>
             </div>
 
-            <h2 className="text-2xl font-black" style={{ color: '#48545A' }}>
-              {outOfFuel ? 'Oops! Bensin Habis!' : 'Oops! Mobil Mogok!'}
+            <h2 style={{ fontWeight: 900, fontSize: 20, color: '#48545A', marginBottom: 4 }}>
+              {outOfFuel ? 'Bensin Habis!' : 'Mobil Mogok!'}
             </h2>
-            <p className="text-sm mt-1 font-semibold" style={{ color: '#7A9099' }}>
-              {outOfFuel ? '🛢️ Tangki bensin kosong!' : '💨 Mesin berhenti mendadak!'}
+            <p style={{ fontSize: 12, fontWeight: 600, color: '#7A9099' }}>
+              {outOfFuel ? 'Tangki bensin kosong di tengah jalan.' : 'Mesin berhenti mendadak.'}
             </p>
           </div>
 
-          {/* Body */}
-          <div className="px-6 py-5 text-center">
-            <div className="text-3xl mb-3">{outOfFuel ? '😅' : '💪'}</div>
-            <p className="font-bold text-base mb-2" style={{ color: '#48545A' }}>
+          {/* ── Body ── */}
+          <div style={{ padding: '20px 24px', textAlign: 'center' }}>
+            <p style={{ fontWeight: 700, fontSize: 15, color: '#48545A', marginBottom: 8 }}>
               {outOfFuel
-                ? 'Bensin habis di tengah jalan!'
-                : 'Jawabanmu belum tepat.'}
+                ? 'Jawab soal di SPBU untuk mendapat bensin gratis!'
+                : 'Jawabanmu belum tepat — coba lagi, kamu pasti bisa!'}
             </p>
-            <p className="text-sm" style={{ color: '#7A9099' }}>
+            <p style={{ fontSize: 12, color: '#7A9099', lineHeight: 1.5 }}>
               {outOfFuel
-                ? 'Jawab satu soal di SPBU untuk mendapat bensin gratis. Kamu pasti bisa!'
-                : 'Coba lagi agar mobil bisa melanjutkan perjalanan. Kamu pasti bisa! 💪'}
+                ? 'Dekati SPBU terdekat, tekan E, dan jawab pertanyaan dengan benar.'
+                : 'Soal baru akan muncul. Semua progres dan hadiahmu tetap aman.'}
             </p>
 
-            {/* Smoke visual */}
-            <div className="flex justify-center gap-2 my-4 opacity-30">
-              {[0, 0.4, 0.8].map((d) => (
-                <span key={d} className="text-xl" style={{ animation: `smoke 2.2s ease-out ${d}s infinite` }}>
-                  💨
-                </span>
-              ))}
-            </div>
+            <SmokeDots />
           </div>
 
-          {/* Action */}
-          <div className="px-6 pb-6 space-y-2.5">
+          {/* ── Action ── */}
+          <div style={{ padding: '0 24px 24px' }}>
             <button
-              onClick={retryQuiz}
-              className="w-full py-4 rounded-2xl font-black text-xl text-white shadow-lg transition-all active:scale-95 hover:-translate-y-0.5"
-              style={{ background: 'linear-gradient(135deg, #E88C87, #CF6B66)' }}
+              onClick={() => { sfx.click(); retryQuiz() }}
+              style={{
+                width: '100%', padding: '14px 0', borderRadius: 16,
+                background: 'linear-gradient(135deg, #E88C87, #CF6B66)',
+                color: '#fff', fontWeight: 900, fontSize: 17,
+                border: 'none', cursor: 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9,
+                boxShadow: '0 4px 16px rgba(232,140,135,0.35)',
+                transition: 'transform 0.12s ease',
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-1px)' }}
+              onMouseLeave={(e) => { e.currentTarget.style.transform = '' }}
             >
-              🔄 {outOfFuel ? 'Isi Bensin' : 'Coba Lagi'}
+              <RefreshCw size={17} strokeWidth={2.5} />
+              {outOfFuel ? 'Isi Bensin Sekarang' : 'Coba Lagi'}
             </button>
-            <p className="text-xs text-center font-semibold" style={{ color: '#7A9099' }}>
-              Semua progres dan hadiahmu tetap aman. Semangat! 🌟
+
+            <p style={{ fontSize: 11, color: '#9AABAF', textAlign: 'center', marginTop: 10, fontWeight: 600 }}>
+              Semua progres tetap tersimpan. Semangat!
             </p>
           </div>
         </div>
