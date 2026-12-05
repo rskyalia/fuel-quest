@@ -14,6 +14,7 @@ import CollectibleManager from '../collectibles/CollectibleManager'
 import TrafficLights from './TrafficLights'
 import DayCycle from './DayCycle'
 import WeatherEffects from './WeatherEffects'
+import SkyDecorations from './SkyDecorations'
 import { useGameStore } from '../../store/gameStore'
 import { computeEnvironment } from '../../systems/weatherSystem'
 
@@ -60,6 +61,7 @@ export default function GameScene() {
       {/* Dynamic lighting & weather */}
       <DayCycle shadowSize={shadowSize} shadowsEnabled={!isLow} />
       <WeatherEffects rainIntensity={env.rainIntensity} graphicsQuality={settings.graphicsQuality} />
+      <SkyDecorations />
 
       <Suspense fallback={<LoadingPlaceholder />}>
         <CityGround />
