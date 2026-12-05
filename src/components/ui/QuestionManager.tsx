@@ -151,10 +151,8 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
         inset: 0,
         zIndex: 50,
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        background: 'rgba(214,232,242,0.85)',
+        flexDirection: 'column',
+        background: 'rgba(190,215,230,0.65)',
         backdropFilter: 'blur(12px)',
         fontFamily: 'Nunito, sans-serif',
       }}
@@ -162,16 +160,16 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
       <div
         className="animate-scaleIn"
         style={{
-          width: '100%',
-          maxWidth: '1080px',
-          maxHeight: 'calc(100vh - 32px)',
-          background: '#fff',
-          borderRadius: 24,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.15)',
-          border: '1px solid rgba(221,226,224,0.8)',
+          flex: 1,
           display: 'flex',
           flexDirection: 'column',
+          margin: '16px',
+          background: '#fff',
+          borderRadius: 20,
+          boxShadow: '0 20px 60px rgba(0,0,0,0.12)',
+          border: '1px solid rgba(221,226,224,0.7)',
           overflow: 'hidden',
+          minHeight: 0,
         }}
       >
         {/* Header */}

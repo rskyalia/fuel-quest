@@ -8,10 +8,10 @@ import { useGameStore } from '../../store/gameStore'
 import { AVAILABLE_CHARACTERS, type CharacterOption } from '../../data/characters'
 
 const glass: React.CSSProperties = {
-  background: 'rgba(255,255,255,0.92)',
+  background: 'rgba(20,25,30,0.95)',
   backdropFilter: 'blur(20px)',
   WebkitBackdropFilter: 'blur(20px)',
-  border: '1px solid rgba(221,226,224,0.65)',
+  border: '1px solid rgba(255,255,255,0.1)',
 }
 
 interface CharacterPickerProps {
