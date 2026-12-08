@@ -41,6 +41,8 @@ const EMPTY_QUESTION: Question = {
 export default function QuestionManager({ onClose }: QuestionManagerProps) {
   const customQuestions = useGameStore((s) => s.customQuestions)
   const setCustomQuestions = useGameStore((s) => s.setCustomQuestions)
+  const questionSource = useGameStore((s) => s.settings.questionSource)
+  const updateSettings = useGameStore((s) => s.updateSettings)
 
   const [tab, setTab] = useState<'bank' | 'import'>('bank')
   const [search, setSearch] = useState('')
@@ -94,7 +96,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
     setFormError(null)
     setEditing({
       ...EMPTY_QUESTION,
-      id: `soal-${Date.now().toString().slice(-5)}`,
+      id: `soal-${Date.now()}`,
     })
   }
 
@@ -140,7 +142,9 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
     const next = await questionRepository.upsertOne(cleaned)
     setCustomQuestions(next)
     sfx.correct()
-    setEditing(null)
+    const again = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'again'
+    setEditing(again ? { ...EMPTY_QUESTION, subject: cleaned.subject, grade: cleaned.grade, difficulty: cleaned.difficulty, id: `soal-${Date.now()}` } : null)
+    setFormError(null)
     setStatusBanner(isNew ? 'Soal baru ditambahkan!' : 'Perubahan soal disimpan!')
   }
 
@@ -201,7 +205,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
               <h1 className="font-black text-lg sm:text-xl text-[#48545A] flex items-center gap-2">
                 <BookOpen size={20} color="#7BB89E" /> Kelola Bank Soal
               </h1>
-              <p className="text-xs text-[#7A9099] font-semibold">
+              <p className="text-sm text-[#7A9099] font-semibold">
                 Impor soal Excel/CSV untuk dipakai saat mengisi bensin di SPBU.
               </p>
             </div>
@@ -212,7 +216,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
             <button
               type="button"
               onClick={() => setTab('bank')}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-colors"
+              className="px-3.5 py-1.5 rounded-lg text-sm font-extrabold cursor-pointer transition-colors"
               style={{
                 background: tab === 'bank' ? '#A8CDBB' : 'transparent',
                 color: tab === 'bank' ? '#FFFFFF' : '#48545A',
@@ -223,7 +227,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
             <button
               type="button"
               onClick={() => setTab('import')}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-colors"
+              className="px-3.5 py-1.5 rounded-lg text-sm font-extrabold cursor-pointer transition-colors"
               style={{
                 background: tab === 'import' ? '#A8CDBB' : 'transparent',
                 color: tab === 'import' ? '#FFFFFF' : '#48545A',
@@ -234,9 +238,29 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
           </div>
         </div>
 
+        <div className="px-6 pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-black text-[#48545A]">Soal yang muncul di game:</span>
+            {([['default', 'Bawaan game'], ['custom', 'Buatan saya'], ['both', 'Gabungan']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={questionSource === value}
+                onClick={() => updateSettings({ questionSource: value })}
+                className={`px-4 py-2 rounded-xl border-2 text-sm font-black cursor-pointer ${questionSource === value ? 'bg-[#2F855A] border-[#2F855A] text-white' : 'bg-white border-[#DDE2E0] text-[#48545A]'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-sm font-semibold text-[#7A9099]">
+            Jika ada minimal 4 soal Mudah kelas 1 sampai 3, hanya soal itu yang dipakai.
+          </p>
+        </div>
+
         {/* Status banner */}
         {statusBanner && (
-          <div className="mx-5 mt-3 px-4 py-2.5 rounded-xl bg-[#A8CDBB]/20 border border-[#A8CDBB]/50 text-xs font-extrabold text-[#3B6E56] flex items-center justify-between">
+          <div className="mx-5 mt-3 px-4 py-2.5 rounded-xl bg-[#A8CDBB]/20 border border-[#A8CDBB]/50 text-sm font-extrabold text-[#3B6E56] flex items-center justify-between">
             <span>{statusBanner}</span>
             <button
               type="button"
@@ -250,7 +274,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4" style={{ padding: '20px 24px' }}>
+        <div className="flex-1 overflow-y-auto p-5 space-y-4" style={{ padding: '20px max(24px, calc((100% - 960px) / 2))' }}>
           {tab === 'import' ? (
             <QuestionImporter
               existingQuestions={customQuestions}
@@ -268,7 +292,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Cari pertanyaan atau kode ID..."
-                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#DDE2E0] bg-[#FAFBFB] text-xs font-semibold text-[#48545A]"
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#DDE2E0] bg-[#FAFBFB] text-sm font-semibold text-[#48545A]"
                     />
                   </div>
 
@@ -276,7 +300,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     value={subjectFilter}
                     onChange={(e) => setSubjectFilter(e.target.value)}
                     aria-label="Filter mata pelajaran"
-                    className="px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white text-xs font-bold text-[#48545A]"
+                    className="px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white text-sm font-bold text-[#48545A]"
                   >
                     <option value="ALL">Semua Mapel</option>
                     {SUPPORTED_SUBJECTS.map((s) => (
@@ -288,7 +312,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     value={gradeFilter}
                     onChange={(e) => setGradeFilter(e.target.value)}
                     aria-label="Filter kelas"
-                    className="px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white text-xs font-bold text-[#48545A]"
+                    className="px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white text-sm font-bold text-[#48545A]"
                   >
                     <option value="ALL">Semua Kelas</option>
                     {[1, 2, 3, 4, 5, 6].map((g) => (
@@ -301,7 +325,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                   <button
                     type="button"
                     onClick={startCreate}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-xs font-black cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-sm font-black cursor-pointer"
                     style={{ background: 'linear-gradient(135deg, #A8CDBB, #7BB89E)' }}
                   >
                     <Plus size={14} /> Tambah Soal
@@ -310,7 +334,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     type="button"
                     disabled={customQuestions.length === 0}
                     onClick={() => exportQuestionsToXlsx(customQuestions)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white text-[#48545A] text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white text-[#48545A] text-sm font-extrabold disabled:opacity-40 cursor-pointer"
                   >
                     <Download size={14} /> Ekspor Excel
                   </button>
@@ -318,7 +342,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     type="button"
                     disabled={customQuestions.length === 0}
                     onClick={() => exportQuestionsToCsv(customQuestions)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white text-[#48545A] text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white text-[#48545A] text-sm font-extrabold disabled:opacity-40 cursor-pointer"
                   >
                     <Download size={14} /> Ekspor CSV
                   </button>
@@ -326,7 +350,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     <button
                       type="button"
                       onClick={() => setConfirmClear(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E88C87]/50 bg-[#FDF2F1] text-[#CF6B66] text-xs font-extrabold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E88C87]/50 bg-[#FDF2F1] text-[#CF6B66] text-sm font-extrabold cursor-pointer"
                     >
                       <Trash2 size={14} /> Kosongkan
                     </button>
@@ -337,7 +361,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
               {/* Confirm clear banner */}
               {confirmClear && (
                 <div className="rounded-2xl bg-[#FDF2F1] border border-[#E88C87] p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#A8433E]">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#A8433E]">
                     <AlertTriangle size={16} />
                     <span>Yakin ingin menghapus semua {customQuestions.length} soal kustom? Soal bawaan game tetap aman.</span>
                   </div>
@@ -345,14 +369,14 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     <button
                       type="button"
                       onClick={() => setConfirmClear(false)}
-                      className="px-3.5 py-1.5 rounded-xl bg-white border border-[#DDE2E0] text-xs font-extrabold text-[#48545A] cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-white border border-[#DDE2E0] text-sm font-extrabold text-[#48545A] cursor-pointer"
                     >
                       Batal
                     </button>
                     <button
                       type="button"
                       onClick={handleClearAll}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#E88C87] text-white text-xs font-black cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-[#E88C87] text-white text-sm font-black cursor-pointer"
                     >
                       Ya, Hapus Semua
                     </button>
@@ -363,6 +387,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
               {/* Add / Edit modal form */}
               {editing && (
                 <form
+                  key={editing.id}
                   onSubmit={saveForm}
                   className="rounded-2xl border-2 border-[#A8CDBB] bg-[#F8FCFA] p-4 space-y-3"
                 >
@@ -380,20 +405,12 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                   </div>
 
                   {formError && (
-                    <p className="text-xs font-bold text-[#CF6B66]">{formError}</p>
+                    <p className="text-sm font-bold text-[#CF6B66]">{formError}</p>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                    <label className="text-xs font-bold text-[#48545A]">
-                      ID Soal
-                      <input
-                        value={editing.id}
-                        disabled={!isNew}
-                        onChange={(e) => setEditing({ ...editing, id: e.target.value })}
-                        className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-[#DDE2E0] bg-white disabled:bg-[#F0F2F1]"
-                      />
-                    </label>
-                    <label className="text-xs font-bold text-[#48545A]">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    
+                    <label className="text-sm font-bold text-[#48545A]">
                       Mata Pelajaran
                       <select
                         value={editing.subject}
@@ -405,7 +422,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                         ))}
                       </select>
                     </label>
-                    <label className="text-xs font-bold text-[#48545A]">
+                    <label className="text-sm font-bold text-[#48545A]">
                       Kelas
                       <select
                         value={editing.grade}
@@ -417,7 +434,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                         ))}
                       </select>
                     </label>
-                    <label className="text-xs font-bold text-[#48545A]">
+                    <label className="text-sm font-bold text-[#48545A]">
                       Kesulitan
                       <select
                         value={editing.difficulty}
@@ -431,10 +448,12 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     </label>
                   </div>
 
-                  <label className="block text-xs font-bold text-[#48545A]">
+                  <label className="block text-sm font-bold text-[#48545A]">
                     Pertanyaan
                     <textarea
-                      rows={2}
+                      rows={3}
+                      autoFocus
+                      placeholder="Contoh: Berapakah 6 + 4?"
                       value={editing.question}
                       onChange={(e) => setEditing({ ...editing, question: e.target.value })}
                       className="mt-1 w-full px-3 py-2 rounded-xl border border-[#DDE2E0] bg-white"
@@ -443,38 +462,39 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {(['A', 'B', 'C', 'D'] as const).map((letter, idx) => (
-                      <label key={letter} className="text-xs font-bold text-[#48545A]">
-                        Pilihan {letter}
+                      <div
+                        key={letter}
+                        className={`rounded-xl border-2 p-3 text-sm font-bold text-[#48545A] ${editing.correctAnswer === idx ? 'border-[#2F855A] bg-[#E6F6EC]' : 'border-[#DDE2E0] bg-white'}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Pilihan {letter}</span>
+                          <button
+                            type="button"
+                            aria-pressed={editing.correctAnswer === idx}
+                            onClick={() => setEditing({ ...editing, correctAnswer: idx as 0 | 1 | 2 | 3 })}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#DDE2E0] bg-white cursor-pointer"
+                          >
+                            {editing.correctAnswer === idx && <Check size={14} />}
+                            {editing.correctAnswer === idx ? 'Jawaban benar' : 'Pilih sebagai benar'}
+                          </button>
+                        </div>
                         <input
+                          aria-label={`Pilihan ${letter}`}
                           value={editing.options[idx]}
                           onChange={(e) => {
                             const nextOpts = [...editing.options] as [string, string, string, string]
                             nextOpts[idx] = e.target.value
                             setEditing({ ...editing, options: nextOpts })
                           }}
-                          className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-[#DDE2E0] bg-white"
+                          className="mt-2 w-full px-3 py-2 rounded-lg border border-[#DDE2E0] bg-white"
                         />
-                      </label>
+                      </div>
                     ))}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <label className="text-xs font-bold text-[#48545A]">
-                      Jawaban Benar
-                      <select
-                        value={editing.correctAnswer}
-                        onChange={(e) =>
-                          setEditing({ ...editing, correctAnswer: Number(e.target.value) as 0 | 1 | 2 | 3 })
-                        }
-                        className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-[#DDE2E0] bg-white"
-                      >
-                        <option value={0}>A</option>
-                        <option value={1}>B</option>
-                        <option value={2}>C</option>
-                        <option value={3}>D</option>
-                      </select>
-                    </label>
-                    <label className="text-xs font-bold text-[#48545A] sm:col-span-2">
+                    
+                    <label className="text-sm font-bold text-[#48545A] sm:col-span-3">
                       Penjelasan (Opsional)
                       <input
                         value={editing.explanation}
@@ -488,13 +508,22 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     <button
                       type="button"
                       onClick={() => setEditing(null)}
-                      className="px-4 py-2 rounded-xl border border-[#DDE2E0] bg-white text-xs font-extrabold text-[#48545A] cursor-pointer"
+                      className="px-4 py-2 rounded-xl border border-[#DDE2E0] bg-white text-sm font-extrabold text-[#48545A] cursor-pointer"
                     >
                       Batal
                     </button>
+                    {isNew && (
+                      <button
+                        type="submit"
+                        value="again"
+                        className="px-4 py-2 rounded-xl bg-[#2F855A] text-white text-sm font-black cursor-pointer"
+                      >
+                        Simpan dan tambah lagi
+                      </button>
+                    )}
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#A8CDBB] text-white text-xs font-black cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#A8CDBB] text-white text-sm font-black cursor-pointer"
                     >
                       <Check size={14} /> Simpan Soal
                     </button>
@@ -508,20 +537,20 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                   <p className="font-black text-base text-[#48545A]">
                     Belum Ada Soal Kustom Tersimpan
                   </p>
-                  <p className="text-xs text-[#7A9099] mt-1 max-w-md mx-auto">
+                  <p className="text-sm text-[#7A9099] mt-1 max-w-md mx-auto">
                     Klik tab <strong>Impor Excel / CSV</strong> untuk mengunggah daftar soal dari spreadsheet, atau klik <strong>Tambah Soal</strong> untuk membuat soal satu per satu.
                   </p>
                   <button
                     type="button"
                     onClick={() => setTab('import')}
-                    className="mt-4 px-5 py-2.5 rounded-xl text-white text-xs font-black cursor-pointer"
+                    className="mt-4 px-5 py-2.5 rounded-xl text-white text-sm font-black cursor-pointer"
                     style={{ background: 'linear-gradient(135deg, #A8CDBB, #7BB89E)' }}
                   >
                     Buka Impor Excel / CSV
                   </button>
                 </div>
               ) : filteredQuestions.length === 0 ? (
-                <div className="rounded-2xl border border-[#DDE2E0] bg-[#FAFBFB] p-6 text-center text-xs font-bold text-[#7A9099]">
+                <div className="rounded-2xl border border-[#DDE2E0] bg-[#FAFBFB] p-6 text-center text-sm font-bold text-[#7A9099]">
                   Tidak ada soal yang cocok dengan pencarian atau filter saat ini.
                 </div>
               ) : (
@@ -534,13 +563,13 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#A8CDBB]/25 text-[#3B6E56] text-[11px] font-black">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#A8CDBB]/25 text-[#3B6E56] text-xs font-black">
                               {q.subject}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[#85B8D1]/20 text-[#3F6E88] text-[11px] font-extrabold">
+                            <span className="px-2 py-0.5 rounded-full bg-[#85B8D1]/20 text-[#3F6E88] text-xs font-extrabold">
                               Kelas {q.grade}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[#F4F5F3] text-[#7A9099] text-[11px] font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-[#F4F5F3] text-[#7A9099] text-xs font-bold">
                               {q.difficulty}
                             </span>
                           </div>
@@ -551,13 +580,13 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                           {q.question}
                         </p>
 
-                        <div className="grid grid-cols-2 gap-1.5 text-xs">
+                        <div className="grid grid-cols-2 gap-1.5 text-sm">
                           {q.options.map((opt, idx) => {
                             const isCorrect = idx === q.correctAnswer
                             return (
                               <div
                                 key={idx}
-                                className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold"
+                                className="px-2.5 py-1 rounded-lg border text-xs font-semibold"
                                 style={{
                                   background: isCorrect ? 'rgba(168,205,187,0.2)' : '#FAFBFB',
                                   borderColor: isCorrect ? '#A8CDBB' : '#ECEFEF',
@@ -572,7 +601,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                       </div>
 
                       <div className="flex items-center justify-between pt-2 border-t border-[#F0F2F1]">
-                        <p className="text-[11px] text-[#7A9099] truncate pr-2" title={q.explanation}>
+                        <p className="text-xs text-[#7A9099] truncate pr-2" title={q.explanation}>
                           {q.explanation}
                         </p>
                         <div className="flex gap-1.5 shrink-0">

@@ -2,11 +2,7 @@
 
   @import "tailwindcss";
 
-  * {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-  }
+  
 
   body {
     font-family: 'Nunito', system-ui, sans-serif;
@@ -119,6 +115,12 @@
   .answer-card:active:not(:disabled) {
     transform: translateY(0);
   }
+
+  button { transition: transform 0.15s ease; }
+  button:active:not(:disabled) { transform: scale(0.94); }
+  button:focus-visible { outline: 4px solid #FB8500; outline-offset: 2px; }
+
+  canvas { filter: saturate(1.45) contrast(1.06); }
 
   /* Scrollbar hide */
   .scrollbar-hide::-webkit-scrollbar { display: none; }

@@ -79,12 +79,12 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
 
   const [selected, setSelected] = useState<number | null>(null)
   const [result, setResult] = useState<'correct' | 'incorrect' | null>(null)
-  const [showExplanation, setShowExplanation] = useState(false)
+  const [showExplanation, setShowExplanation] = useState(true)
   const confirmedRef = useRef(false)
 
   useEffect(() => {
     if (!result) return
-    const delay = result === 'correct' ? 2000 : 2600
+    const delay = result === 'correct' ? 3500 : 8000
     const t = setTimeout(() => {
       if (!confirmedRef.current) {
         confirmedRef.current = true
@@ -121,7 +121,7 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
     if (!answered) {
       return selected === idx
         ? { background: meta.color + '18', border: `2px solid ${meta.color}` }
-        : { background: 'rgba(248,249,248,0.95)', border: '2px solid rgba(221,226,224,0.5)' }
+        : { background: ['#FFE3E0', '#DDF0FF', '#FFF3C4', '#DFF5E1'][idx % 4], border: '3px solid #fff' }
     }
     if (idx === currentQuestion.correctAnswer) {
       return { background: 'rgba(168,205,187,0.18)', border: '2px solid #A8CDBB' }
@@ -151,8 +151,8 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
         inset: 0,
         zIndex: 50,
         display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'flex-end',
+        alignItems: 'center',
+        justifyContent: 'center',
         padding: '16px',
         background: 'rgba(72,84,90,0.15)',
         backdropFilter: 'blur(1px)',
@@ -163,7 +163,7 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
         className="animate-scaleIn"
         style={{
           width: '100%',
-          maxWidth: 360,
+          maxWidth: 520,
           maxHeight: 'calc(100vh - 120px)',
           overflowY: 'auto',
           pointerEvents: 'auto',
@@ -215,7 +215,7 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
                 border: '1px solid rgba(232,140,135,0.25)',
               }}>
                 <span style={{ fontSize: 9, fontWeight: 700, color: '#E88C87' }}>
-                  ⚠️ Percobaan ke-{wrongAttempts + 1} dari 2 — Hati-hati!
+                  Tidak apa-apa, ayo coba soal yang baru!
                 </span>
               </div>
             )}
@@ -223,7 +223,7 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
 
           {/* Question text */}
           <div style={{ padding: '10px 14px 4px' }}>
-            <p style={{ fontWeight: 900, fontSize: 13, color: '#48545A', lineHeight: 1.35 }}>
+            <p style={{ fontWeight: 900, fontSize: 22, color: '#48545A', lineHeight: 1.35 }}>
               {currentQuestion.question}
             </p>
           </div>
@@ -233,14 +233,15 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
             {currentQuestion.options.map((opt, idx) => (
               <button
                 key={idx}
+                className="answer-card"
                 onClick={() => handleSelect(idx)}
                 disabled={answered}
                 style={{
                   textAlign: 'left',
-                  padding: '7px 10px',
+                  padding: '14px 16px',
                   borderRadius: 11,
-                  fontWeight: 600,
-                  fontSize: 12,
+                  fontWeight: 800,
+                  fontSize: 18,
                   color: '#48545A',
                   cursor: answered ? 'default' : 'pointer',
                   transition: 'transform 0.12s ease',
@@ -299,7 +300,7 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
                   <div>
                     <p style={{ fontWeight: 900, fontSize: 12, color: '#48545A' }}>Belum tepat!</p>
                     <p style={{ fontSize: 10, color: '#7A9099', marginTop: 1 }}>
-                      {wrongAttempts >= 1 ? 'Ini kesempatan terakhir — kamu pasti bisa!' : 'Jangan menyerah!'}
+                      Baca penjelasannya, lalu coba lagi ya!
                     </p>
                   </div>
                 </div>
