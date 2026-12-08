@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
 import {
+  CURVED_ROADS,
   ROAD_LINES,
   ROAD_NODES,
+  ROUNDABOUTS,
   MAP_BOUND,
   findPath,
   getNearestNodeId,
@@ -51,6 +53,24 @@ describe('Expanded 13×13 city & road network', () => {
     expect(isDrivableSurface(0, 7)).toBe(true)
     // School building center at (-35, -35) must block cars
     expect(isBlockedByBuilding(-35, -35, 1.0)).toBe(true)
+  })
+
+  it('supports curved roads, S-curves, U-turns, and roundabouts with island exclusion', () => {
+    expect(CURVED_ROADS.some((c) => c.kind === 'corner')).toBe(true)
+    expect(CURVED_ROADS.some((c) => c.kind === 'scurve')).toBe(true)
+    expect(CURVED_ROADS.some((c) => c.kind === 'uturn')).toBe(true)
+    expect(ROUNDABOUTS.length).toBeGreaterThanOrEqual(3)
+
+    // Midpoint of every curved road must be drivable
+    for (const cr of CURVED_ROADS) {
+      const mid = cr.points[Math.floor(cr.points.length / 2)]
+      expect(isOnRoad(mid.x, mid.z)).toBe(true)
+    }
+
+    // Roundabout ring is drivable, while central fountain island is blocked
+    const rb = ROUNDABOUTS[0]
+    expect(isOnRoad(rb.x + rb.midRadius, rb.z)).toBe(true)
+    expect(isOnRoad(rb.x, rb.z)).toBe(false)
   })
 })
 

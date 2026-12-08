@@ -1,6 +1,12 @@
 import * as THREE from 'three'
 import type { BuildingCollider, DistrictInfo, GasStationSpot } from '../types'
-import { isOnRoad, ROAD_LINES } from '../systems/roadNetwork'
+import {
+  ROUNDABOUTS,
+  ROAD_HALF_WIDTH,
+  ROAD_LINES,
+  distToRoadNetwork,
+  isOnRoad,
+} from '../systems/roadNetwork'
 
 // ─── Gas Stations across the 13×13 city ──────────────────────────────────────
 // Strategic SPBUs positioned to cover different parts of the expanded 13×13 map
@@ -138,6 +144,30 @@ function blockHash(bx: number, bz: number): number {
   return Math.abs(n)
 }
 
+function buildingClearsRoads(cx: number, cz: number, hw: number, hd: number): boolean {
+  const minClear = ROAD_HALF_WIDTH + 0.6
+  const checkPts: [number, number][] = [
+    [cx, cz],
+    [cx - hw, cz - hd],
+    [cx + hw, cz - hd],
+    [cx - hw, cz + hd],
+    [cx + hw, cz + hd],
+    [cx, cz - hd],
+    [cx, cz + hd],
+    [cx - hw, cz],
+    [cx + hw, cz],
+  ]
+  for (let i = 0; i < checkPts.length; i++) {
+    const [px, pz] = checkPts[i]
+    if (distToRoadNetwork(px, pz) < minClear) return false
+    for (let r = 0; r < ROUNDABOUTS.length; r++) {
+      const rb = ROUNDABOUTS[r]
+      if (Math.hypot(px - rb.x, pz - rb.z) < rb.outerRadius + 0.8) return false
+    }
+  }
+  return true
+}
+
 export const PROCEDURAL_BUILDINGS: BuildingSpec[] = (() => {
   const list: BuildingSpec[] = []
   for (const bx of BLOCK_CENTERS) {
@@ -177,14 +207,37 @@ export const PROCEDURAL_BUILDINGS: BuildingSpec[] = (() => {
         roofStyle = opts[(h >> 2) % opts.length]
       }
 
-      // Fit safely inside 14-unit grid (road half-width 2.3 + sidewalk 1.4 => inner half-size <= 3.7)
-      const w = 4.3 + ((h >> 3) % 3) * 0.65 // 4.3 .. 5.6
-      const d = 4.1 + ((h >> 5) % 3) * 0.55 // 4.1 .. 5.2
+      const w = 3.8 + ((h >> 3) % 3) * 0.45 // 3.8 .. 4.7 (fits cleanly with 7.0m roads)
+      const d = 3.7 + ((h >> 5) % 3) * 0.4  // 3.7 .. 4.5
+      const rot = ((h >> 7) % 4) * (Math.PI / 2)
+      const rotated = Math.round(Math.abs(Math.sin(rot))) === 1
+      const hw = (rotated ? d : w) / 2
+      const hd = (rotated ? w : d) / 2
+
+      // Ensure building sits cleanly outside curved roads, S-curves, U-turns & roundabouts
+      let placeX = bx
+      let placeZ = bz
+      if (!buildingClearsRoads(placeX, placeZ, hw, hd)) {
+        const nudges: [number, number][] = [
+          [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4],
+          [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2],
+        ]
+        let found = false
+        for (const [nx, nz] of nudges) {
+          if (buildingClearsRoads(bx + nx, bz + nz, hw, hd)) {
+            placeX = bx + nx
+            placeZ = bz + nz
+            found = true
+            break
+          }
+        }
+        if (!found) continue
+      }
 
       list.push({
         id: `b_${bx}_${bz}`,
-        x: bx,
-        z: bz,
+        x: placeX,
+        z: placeZ,
         w,
         d,
         floors,
@@ -194,7 +247,7 @@ export const PROCEDURAL_BUILDINGS: BuildingSpec[] = (() => {
         roofStyle,
         hasStorefront: district.id === 'commercial' || district.id === 'center' || (h % 4 === 0),
         hasBalcony: district.id === 'residential' || (floors >= 2 && h % 5 === 0),
-        rotation: ((h >> 7) % 4) * (Math.PI / 2),
+        rotation: rot,
         district: district.id,
       })
     }
