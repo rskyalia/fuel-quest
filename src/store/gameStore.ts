@@ -19,7 +19,7 @@ export const FUEL_REWARD = 50
 export const FUEL_CONSUMPTION_RATE = 0.08 // fuel per world-unit driven (reduced so focus is on quiz)
 export const FUEL_PENALTY_COLLISION = 10 // 10% fuel loss on collision
 
-const SETTINGS_STORAGE_KEY = 'fuel-quest-settings-v3'
+const SETTINGS_STORAGE_KEY = 'fuel-quest-settings-v4'
 
 export type BreakdownReason = 'wrong_answer' | 'out_of_fuel' | 'collision' | null
 export type AnswerResult = 'correct' | 'incorrect' | null
@@ -29,7 +29,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   sfxVolume: 0.7,
   graphicsQuality: 'medium',
   cameraFov: 60,
-  cameraMode: 'chase',
+  cameraMode: 'high-chase',
   trafficDensity: 'low',
   questionSource: 'both',
   selectedCharacter: 'male-a',

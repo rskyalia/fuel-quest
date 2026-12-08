@@ -124,6 +124,8 @@
   button:active:not(:disabled) { transform: scale(0.94); }
   button:focus-visible { outline: 4px solid #FB8500; outline-offset: 2px; }
 
+  canvas { filter: saturate(1.45) contrast(1.06); }
+
   /* Scrollbar hide */
   .scrollbar-hide::-webkit-scrollbar { display: none; }
   .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }

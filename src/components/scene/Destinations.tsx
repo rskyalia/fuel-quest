@@ -200,7 +200,7 @@ function DestinationMarker({
       )}
 
       {active && (
-        <Html position={[position.x, position.y + 10.5, position.z]} center>
+        <Html zIndexRange={[20, 0]} position={[position.x, position.y + 10.5, position.z]} center>
           <div
             className="rounded-2xl shadow-xl px-3 py-1.5 select-none text-center whitespace-nowrap bg-white animate-bounce-slow"
             style={{ fontFamily: 'Nunito, sans-serif', color: '#29333A', border: '1.5px solid #E88C87' }}

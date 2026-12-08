@@ -52,17 +52,17 @@ function BuildingLabel({ name, subtitle, position, iconKey, color, isActive, isC
     if (checkAcc.current >= 0.35) {
       checkAcc.current = 0
       const d = carPositionRef.current.distanceTo(position)
-      const shouldShow = isActive || d < MAX_LABEL_DIST
+      const shouldShow = d < 30 && d > 14
       if (shouldShow !== visible) setVisible(shouldShow)
     }
   })
 
   const Icon = (ICON_MAP[iconKey] ?? School) as LIcon
-  if (isCompleted || !visible) return null
+  if (isActive || isCompleted || !visible) return null
 
   return (
     <group ref={groupRef} position={[position.x, position.y, position.z]}>
-      <Html center distanceFactor={20} occlude={false} style={{ pointerEvents: 'none' }}>
+      <Html center distanceFactor={14} zIndexRange={[20, 0]} occlude={false} style={{ pointerEvents: 'none' }}>
         <div
           style={{
             display: 'flex',

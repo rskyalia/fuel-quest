@@ -122,24 +122,10 @@ function SingleGasStation({ station }: { station: GasStationSpot }) {
         <meshStandardMaterial color="#F6D982" />
       </mesh>
 
-      {isApproaching && (
-        <Html position={[0, 6.8, 0]} center>
-          <div
-            onClick={openQuiz}
-            className="bg-white rounded-xl shadow-lg px-3 py-2 cursor-pointer select-none transition-all hover:scale-105 active:scale-95 text-center whitespace-nowrap"
-            style={{ color: '#29333A', fontFamily: 'Nunito, sans-serif', pointerEvents: 'auto' }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', marginBottom: 2 }}>
-              <Fuel size={14} color="#85B8D1" strokeWidth={2.2} />
-              <p className="font-black text-xs">{station.name}</p>
-            </div>
-            <p className="text-xs text-gray-500">Tekan E / Klik untuk isi bensin</p>
-          </div>
-        </Html>
-      )}
+      
 
       {isRefueling && (
-        <Html position={[0, 5, 0]} center>
+        <Html zIndexRange={[20, 0]} position={[0, 5, 0]} center>
           <div
             className="bg-green-100 rounded-xl shadow-lg px-3 py-2 text-center animate-bounce-slow"
             style={{ fontFamily: 'Nunito, sans-serif' }}
