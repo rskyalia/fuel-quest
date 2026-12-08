@@ -1,48 +1,10 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGameStore } from '../../store/gameStore'
 import { DESTINATIONS } from '../../data/missions'
 import { findPath, getNearestNodeId } from '../../systems/roadNetwork'
 import { carPositionRef } from '../../systems/vehicleState'
-
-const ARROW_W = 1.15
-const ARROW_H = 1.65
-const ARROW_Y = 0.06
-const MAX_ARROWS = 180
-
-const arrowGeoFlat = (() => {
-  const s = new THREE.Shape()
-  const hw = ARROW_W / 2
-  const hh = ARROW_H / 2
-  s.moveTo(0, hh)
-  s.lineTo(hw, 0)
-  s.lineTo(hw * 0.45, 0)
-  s.lineTo(hw * 0.45, -hh)
-  s.lineTo(-hw * 0.45, -hh)
-  s.lineTo(-hw * 0.45, 0)
-  s.lineTo(-hw, 0)
-  s.closePath()
-  const geo = new THREE.ShapeGeometry(s)
-  geo.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
-  return geo
-})()
-
-const nearMat = new THREE.MeshBasicMaterial({
-  color: '#E88C87',
-  side: THREE.DoubleSide,
-  transparent: true,
-  opacity: 0.85,
-  depthWrite: false,
-})
-
-const farMat = new THREE.MeshBasicMaterial({
-  color: '#F6D982',
-  side: THREE.DoubleSide,
-  transparent: true,
-  opacity: 0.55,
-  depthWrite: false,
-})
 
 export default function NavigationArrows() {
   const missions = useGameStore((s) => s.missions)
@@ -52,18 +14,20 @@ export default function NavigationArrows() {
     getNearestNodeId(carPositionRef.current)
   )
   const nodeCheckAcc = useRef(0)
+  const pathLineRef = useRef<THREE.Line>(null)
+  const glowLineRef = useRef<THREE.Line>(null)
+  const clockRef = useRef(0)
 
   const activeMission = missions.find((m) => m.active && !m.completed)
   const destination = activeMission
     ? DESTINATIONS.find((d) => d.id === activeMission.destinationId) ?? null
     : null
 
-  const nearMeshRef = useRef<THREE.InstancedMesh>(null)
-  const farMeshRef = useRef<THREE.InstancedMesh>(null)
-
-  // Re-evaluate nearest road node every 0.35s so arrows always guide from current location
-  useFrame(({ clock }, delta) => {
+  // Re-evaluate nearest road node every 0.35s
+  useFrame((_, delta) => {
     nodeCheckAcc.current += delta
+    clockRef.current += delta
+
     if (nodeCheckAcc.current >= 0.35) {
       nodeCheckAcc.current = 0
       const nearest = getNearestNodeId(carPositionRef.current)
@@ -71,80 +35,106 @@ export default function NavigationArrows() {
         setPlayerNodeId(nearest)
       }
     }
-    // Gentle pulse on shared material without cloning per-frame
-    nearMat.opacity = 0.65 + Math.sin(clock.getElapsedTime() * 3) * 0.2
+
+    // Animated glow pulsing effect
+    if (pathLineRef.current) {
+      const material = pathLineRef.current.material as THREE.LineBasicMaterial
+      const pulse = 0.85 + Math.sin(clockRef.current * 3) * 0.15
+      material.opacity = pulse
+    }
+
+    // Outer glow pulsing (slower)
+    if (glowLineRef.current) {
+      const material = glowLineRef.current.material as THREE.LineBasicMaterial
+      const pulse = 0.4 + Math.sin(clockRef.current * 2) * 0.2
+      material.opacity = pulse
+    }
   })
 
-  const { nearArrows, farArrows } = useMemo(() => {
-    if (!destination) return { nearArrows: [], farArrows: [] }
+  const pathPoints = useMemo(() => {
+    if (!destination) return []
     const goalId = getNearestNodeId(destination.position)
     const path = findPath(playerNodeId, goalId)
-    if (path.length < 2) return { nearArrows: [], farArrows: [] }
+    if (path.length < 2) return []
 
-    const near: { x: number; z: number; angle: number }[] = []
-    const far: { x: number; z: number; angle: number }[] = []
-    const STEP = 5.5
-
-    for (let i = 0; i < path.length - 1; i++) {
-      const from = path[i]
-      const to = path[i + 1]
-      const dx = to.x - from.x
-      const dz = to.z - from.z
-      const len = Math.hypot(dx, dz) || 1
-      const angle = Math.atan2(dx, dz)
-      const count = Math.max(1, Math.floor(len / STEP))
-
-      for (let j = 0; j < count; j++) {
-        const t = (j + 0.5) / count
-        const x = from.x + dx * t
-        const z = from.z + dz * t
-        const perpX = (-dz / len) * 0.65
-        const perpZ = (dx / len) * 0.65
-        const entry = { x: x + perpX, z: z + perpZ, angle }
-        if (i <= 1) {
-          if (near.length < MAX_ARROWS) near.push(entry)
-        } else if (far.length < MAX_ARROWS) {
-          far.push(entry)
-        }
+    // Create smooth path points along the road with slight offset
+    const points: THREE.Vector3[] = []
+    
+    for (let i = 0; i < path.length; i++) {
+      const point = path[i]
+      
+      // Add offset to the side of the road for visibility
+      let offsetX = 0
+      let offsetZ = 0
+      
+      if (i < path.length - 1) {
+        const next = path[i + 1]
+        const dx = next.x - point.x
+        const dz = next.z - point.z
+        const len = Math.hypot(dx, dz) || 1
+        
+        // Perpendicular offset (to the right of travel direction)
+        offsetX = (-dz / len) * 0.6
+        offsetZ = (dx / len) * 0.6
       }
+      
+      points.push(new THREE.Vector3(
+        point.x + offsetX,
+        0.08, // slightly above ground
+        point.z + offsetZ
+      ))
     }
-    return { nearArrows: near, farArrows: far }
+
+    return points
   }, [destination, playerNodeId])
 
-  useLayoutEffect(() => {
-    const dummy = new THREE.Object3D()
-    if (nearMeshRef.current) {
-      nearArrows.forEach((a, i) => {
-        dummy.position.set(a.x, ARROW_Y, a.z)
-        dummy.rotation.set(0, a.angle, 0)
-        dummy.scale.set(1, 1, 1)
-        dummy.updateMatrix()
-        nearMeshRef.current!.setMatrixAt(i, dummy.matrix)
-      })
-      nearMeshRef.current.count = nearArrows.length
-      nearMeshRef.current.instanceMatrix.needsUpdate = true
+  useEffect(() => {
+    if (pathLineRef.current && pathPoints.length >= 2) {
+      const geometry = new THREE.BufferGeometry().setFromPoints(pathPoints)
+      pathLineRef.current.geometry.dispose()
+      pathLineRef.current.geometry = geometry
     }
-    if (farMeshRef.current) {
-      farArrows.forEach((a, i) => {
-        dummy.position.set(a.x, ARROW_Y, a.z)
-        dummy.rotation.set(0, a.angle, 0)
-        dummy.scale.set(1, 1, 1)
-        dummy.updateMatrix()
-        farMeshRef.current!.setMatrixAt(i, dummy.matrix)
-      })
-      farMeshRef.current.count = farArrows.length
-      farMeshRef.current.instanceMatrix.needsUpdate = true
+
+    if (glowLineRef.current && pathPoints.length >= 2) {
+      const geometry = new THREE.BufferGeometry().setFromPoints(pathPoints)
+      glowLineRef.current.geometry.dispose()
+      glowLineRef.current.geometry = geometry
     }
-  }, [nearArrows, farArrows])
+  }, [pathPoints])
 
   if (!activeMission || !destination || gameState === 'MAIN_MENU' || gameState === 'QUIZ') {
     return null
   }
 
+  if (pathPoints.length < 2) return null
+
   return (
     <group>
-      <instancedMesh ref={nearMeshRef} args={[arrowGeoFlat, nearMat, MAX_ARROWS]} frustumCulled={false} />
-      <instancedMesh ref={farMeshRef} args={[arrowGeoFlat, farMat, MAX_ARROWS]} frustumCulled={false} />
+      {/* Outer glow line (wider, more transparent) */}
+      <primitive object={new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pathPoints),
+        new THREE.LineBasicMaterial({
+          color: '#FF6B9D',
+          linewidth: 12,
+          transparent: true,
+          opacity: 0.4,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )} ref={glowLineRef} />
+
+      {/* Main path line (bright pink, glowing) */}
+      <primitive object={new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pathPoints),
+        new THREE.LineBasicMaterial({
+          color: '#FF6B9D',
+          linewidth: 6,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )} ref={pathLineRef} />
     </group>
   )
 }

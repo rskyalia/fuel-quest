@@ -11,7 +11,6 @@ import MissionComplete from './components/ui/MissionComplete'
 import PauseMenu from './components/ui/PauseMenu'
 import AchievementToast from './components/ui/AchievementToast'
 import MobileControls from './components/ui/MobileControls'
-import Minimap from './components/ui/Minimap'
 
 export default function App() {
   const gameState = useGameStore((s) => s.gameState)
@@ -46,7 +45,6 @@ export default function App() {
 
       {gameState === 'MAIN_MENU' && <MainMenu />}
       {showHUD && <HUD />}
-      {showHUD && <Minimap />}
       {showMobileControls && (
         <MobileControls onKeyDown={handleKeyDown} onKeyUp={handleKeyUp} />
       )}

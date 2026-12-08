@@ -8,6 +8,7 @@ import ThirdPersonCamera from './ThirdPersonCamera'
 import PlayerCar from '../vehicle/PlayerCar'
 import NavigationArrows from './NavigationArrows'
 import BuildingLabels from './BuildingLabels'
+import DirectionArrow from './DirectionArrow'
 import TrafficManager from '../traffic/TrafficManager'
 import ObstacleManager from '../obstacles/ObstacleManager'
 import CollectibleManager from '../collectibles/CollectibleManager'
@@ -77,6 +78,7 @@ export default function GameScene() {
             <PlayerCar />
             <TrafficManager />
             <NavigationArrows />
+            <DirectionArrow />
             <ThirdPersonCamera />
           </>
         )}

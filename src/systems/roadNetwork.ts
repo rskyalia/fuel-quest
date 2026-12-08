@@ -4,9 +4,9 @@ import * as THREE from 'three'
 // Roads at every 14 units from -84 to +84 → 13 lines per axis (169 intersections)
 export const ROAD_LINES = [-84, -70, -56, -42, -28, -14, 0, 14, 28, 42, 56, 70, 84] as const
 export const BLOCK_SIZE = 14
-export const ROAD_WIDTH = 4.6
-export const ROAD_HALF_WIDTH = 2.45 // corridor half-width for player driving
-export const LANE_OFFSET = 1.05      // right-hand lane offset from road center
+export const ROAD_WIDTH = 7.0        // diperlebar dari 4.6 → 7.0 (lebih lebar 50%)
+export const ROAD_HALF_WIDTH = 3.5  // setengah dari ROAD_WIDTH
+export const LANE_OFFSET = 1.5       // offset lane dari center (diperlebar dari 1.05)
 
 /** Map outer driving boundary & shared minimap half-extent */
 export const MAP_BOUND = 87.5
