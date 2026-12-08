@@ -3,7 +3,9 @@ import { useGameStore } from '../../store/gameStore'
 import { DESTINATIONS } from '../../data/missions'
 import { GAS_STATIONS } from '../../data/cityLayout'
 import {
-  ROAD_LINES,
+  CURVED_ROADS,
+  ROUNDABOUTS,
+  STRAIGHT_ROAD_SPANS,
   WORLD_HALF,
   findPath,
   getNearestNodeId,
@@ -65,26 +67,43 @@ export default function Minimap() {
       ctx.fillStyle = 'rgba(168,205,187,0.18)'
       ctx.fillRect(px0, pz0, px1 - px0, pz1 - pz0)
 
-      // Road grid (13×13 using exact ROAD_LINES & WORLD_HALF)
+      // Hybrid road network (straight spans + curved roads/S-curves/U-turns + roundabouts)
       ctx.strokeStyle = '#CBD2D2'
-      ctx.lineWidth = 1.6
-      const [mxMin] = worldToMap(-WORLD_HALF + 4, 0)
-      const [mxMax] = worldToMap(WORLD_HALF - 4, 0)
-      const [, mzMin] = worldToMap(0, -WORLD_HALF + 4)
-      const [, mzMax] = worldToMap(0, WORLD_HALF - 4)
+      ctx.lineWidth = 2.0
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
 
-      for (const line of ROAD_LINES) {
-        const [mx] = worldToMap(line, 0)
+      for (const sp of STRAIGHT_ROAD_SPANS) {
+        const [x0, z0] = worldToMap(sp.visAx, sp.visAz)
+        const [x1, z1] = worldToMap(sp.visBx, sp.visBz)
         ctx.beginPath()
-        ctx.moveTo(mx, mzMin)
-        ctx.lineTo(mx, mzMax)
+        ctx.moveTo(x0, z0)
+        ctx.lineTo(x1, z1)
         ctx.stroke()
+      }
 
-        const [, mz] = worldToMap(0, line)
+      for (const cr of CURVED_ROADS) {
+        if (cr.points.length < 2) continue
         ctx.beginPath()
-        ctx.moveTo(mxMin, mz)
-        ctx.lineTo(mxMax, mz)
+        const [sx, sz] = worldToMap(cr.points[0].x, cr.points[0].z)
+        ctx.moveTo(sx, sz)
+        for (let i = 1; i < cr.points.length; i++) {
+          const [px, pz] = worldToMap(cr.points[i].x, cr.points[i].z)
+          ctx.lineTo(px, pz)
+        }
         ctx.stroke()
+      }
+
+      const scale = MAP_SIZE / (WORLD_HALF * 2)
+      for (const rb of ROUNDABOUTS) {
+        const [rx, rz] = worldToMap(rb.x, rb.z)
+        ctx.beginPath()
+        ctx.arc(rx, rz, rb.midRadius * scale, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.fillStyle = '#A8CDBB'
+        ctx.beginPath()
+        ctx.arc(rx, rz, rb.innerRadius * scale, 0, Math.PI * 2)
+        ctx.fill()
       }
 
       // Landmarks

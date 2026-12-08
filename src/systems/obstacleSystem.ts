@@ -3,7 +3,13 @@ import type {
   CrossingPedestrian,
   StaticObstacle,
 } from '../types'
-import { ROAD_LINES, ROAD_NODE_LIST, ROAD_NODES, getNearestNodeId } from './roadNetwork'
+import {
+  CURVED_ROADS,
+  ROAD_NODES,
+  STRAIGHT_ROAD_SPANS,
+  getNearestNodeId,
+  isOnRoad,
+} from './roadNetwork'
 import * as THREE from 'three'
 
 // ── Static Obstacles placed on valid road coordinates ────────────────────────
@@ -38,7 +44,7 @@ export function createStaticObstacles(): StaticObstacle[] {
     { id: 'bar-4', type: 'barrier', x: 42, z: -7, rotation: 0, radius: 1.9, effect: 'block', active: true, label: 'Perbaikan Jalan' },
 
     // Construction zones (block road segment)
-    { id: 'con-1', type: 'construction', x: 7, z: -42, rotation: Math.PI / 2, radius: 2.0, effect: 'block', active: true, label: 'Area Proyek' },
+    { id: 'con-1', type: 'construction', x: -7, z: -42, rotation: Math.PI / 2, radius: 2.0, effect: 'block', active: true, label: 'Area Proyek' },
     { id: 'con-2', type: 'construction', x: -56, z: -7, rotation: 0, radius: 2.0, effect: 'block', active: true, label: 'Area Proyek' },
     { id: 'con-3', type: 'construction', x: 56, z: 35, rotation: 0, radius: 2.0, effect: 'block', active: true, label: 'Area Proyek' },
 
@@ -145,48 +151,41 @@ export function createInitialCollectibles(): CollectibleItem[] {
   const items: CollectibleItem[] = []
   let idx = 0
 
-  // Deterministic placement along accessible road midpoints across all districts
-  for (let ri = 0; ri < ROAD_LINES.length; ri++) {
-    for (let ci = 0; ci < ROAD_LINES.length; ci++) {
-      const node = ROAD_NODE_LIST[ri * ROAD_LINES.length + ci]
-      const h = Math.abs(Math.imul(ri + 7, 73856093) ^ Math.imul(ci + 13, 19349663))
+  // Place collectibles along straight road spans (every few blocks)
+  for (let i = 0; i < STRAIGHT_ROAD_SPANS.length; i++) {
+    if (i % 4 !== 0) continue
+    const sp = STRAIGHT_ROAD_SPANS[i]
+    const x = (sp.visAx + sp.visBx) * 0.5
+    const z = (sp.visAz + sp.visBz) * 0.5
+    if (Math.hypot(x, z - 7) <= 6) continue
+    if (!isOnRoad(x, z) || isBlockedSpot(x, z)) continue
 
-      // Horizontal midpoint to right neighbor
-      if (ci < ROAD_LINES.length - 1 && h % 3 === 0) {
-        const x = (ROAD_LINES[ci] + ROAD_LINES[ci + 1]) / 2
-        const z = node.pos.z + (h % 2 === 0 ? 0.9 : -0.9)
-        if (!isBlockedSpot(x, z)) {
-          const kind = idx % 8 === 0 ? 'fuel' : idx % 3 === 0 ? 'star' : 'coin'
-          items.push({
-            id: `col-${idx++}`,
-            type: kind,
-            x,
-            z,
-            amount: kind === 'coin' || kind === 'fuel' ? 5 : 10,
-            active: true,
-            respawnAt: 0,
-          })
-        }
-      }
+    const kind = idx % 8 === 0 ? 'fuel' : idx % 3 === 0 ? 'star' : 'coin'
+    items.push({
+      id: `col-${idx++}`,
+      type: kind,
+      x,
+      z,
+      amount: kind === 'coin' || kind === 'fuel' ? 5 : 10,
+      active: true,
+      respawnAt: 0,
+    })
+  }
 
-      // Vertical midpoint to bottom neighbor
-      if (ri < ROAD_LINES.length - 1 && (h >> 2) % 4 === 0) {
-        const x = node.pos.x + (h % 2 === 0 ? -0.9 : 0.9)
-        const z = (ROAD_LINES[ri] + ROAD_LINES[ri + 1]) / 2
-        if (!isBlockedSpot(x, z) && Math.hypot(x, z - 7) > 6) {
-          const kind = idx % 7 === 0 ? 'fuel' : idx % 2 === 0 ? 'star' : 'coin'
-          items.push({
-            id: `col-${idx++}`,
-            type: kind,
-            x,
-            z,
-            amount: kind === 'coin' || kind === 'fuel' ? 5 : 10,
-            active: true,
-            respawnAt: 0,
-          })
-        }
-      }
-    }
+  // Also place rewards along curved roads, S-curves & U-turns
+  for (const cr of CURVED_ROADS) {
+    const mid = cr.points[Math.floor(cr.points.length / 2)]
+    if (!mid || !isOnRoad(mid.x, mid.z) || isBlockedSpot(mid.x, mid.z)) continue
+    const kind = cr.kind === 'uturn' ? 'fuel' : idx % 2 === 0 ? 'star' : 'coin'
+    items.push({
+      id: `col-${idx++}`,
+      type: kind,
+      x: mid.x,
+      z: mid.z,
+      amount: kind === 'coin' || kind === 'fuel' ? 5 : 10,
+      active: true,
+      respawnAt: 0,
+    })
   }
 
   return items

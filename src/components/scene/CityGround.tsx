@@ -1,11 +1,21 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { ROAD_LINES, ROAD_WIDTH, WORLD_HALF } from '../../systems/roadNetwork'
+import {
+  ACTIVE_INTERSECTIONS,
+  CURVED_ROADS,
+  ROAD_HALF_WIDTH,
+  ROAD_LINES,
+  ROAD_WIDTH,
+  ROUNDABOUTS,
+  STRAIGHT_ROAD_SPANS,
+  WORLD_HALF,
+  distToRoadNetwork,
+  hasRoadInDir,
+} from '../../systems/roadNetwork'
 import {
   BLOCK_CENTERS,
   PROCEDURAL_BUILDINGS,
   getDistrictAt,
-  isOnAnyRoadLine,
   type BuildingSpec,
 } from '../../data/cityLayout'
 import { useGameStore } from '../../store/gameStore'
@@ -81,17 +91,471 @@ function mat(color: string, opts: MatOpts = {}) {
   return found
 }
 
-// ── Instanced road network (13×13 seamless roads, per-block sidewalks & markings)
+const SIDEWALK_W = 1.1
+const ROUNDABOUT_BY_ID = new Map(ROUNDABOUTS.map((r) => [r.nodeId, r]))
+
+/**
+ * Builds a 3D ribbon strip along a polyline with a flat top (`yTop`) and side curbs down to `yBot`.
+ */
+function buildCurvedRibbonGeometry(
+  points: THREE.Vector3[],
+  innerOffset: number,
+  outerOffset: number,
+  yTop: number,
+  yBot: number
+): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry()
+  if (points.length < 2) return geo
+
+  const positions: number[] = []
+  const indices: number[] = []
+
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]
+    let tx: number
+    let tz: number
+    if (i === 0) {
+      tx = points[1].x - p.x
+      tz = points[1].z - p.z
+    } else if (i === points.length - 1) {
+      tx = p.x - points[i - 1].x
+      tz = p.z - points[i - 1].z
+    } else {
+      tx = points[i + 1].x - points[i - 1].x
+      tz = points[i + 1].z - points[i - 1].z
+    }
+    const len = Math.hypot(tx, tz) || 1
+    // Right-hand perpendicular in XZ
+    const nx = -tz / len
+    const nz = tx / len
+
+    // 4 vertices per slice: 0=left-bot, 1=left-top, 2=right-top, 3=right-bot
+    positions.push(p.x + nx * innerOffset, yBot, p.z + nz * innerOffset)
+    positions.push(p.x + nx * innerOffset, yTop, p.z + nz * innerOffset)
+    positions.push(p.x + nx * outerOffset, yTop, p.z + nz * outerOffset)
+    positions.push(p.x + nx * outerOffset, yBot, p.z + nz * outerOffset)
+
+    if (i < points.length - 1) {
+      const b = i * 4
+      const n = (i + 1) * 4
+      // Top face (1 -> 2 -> n+2, 1 -> n+2 -> n+1)
+      indices.push(b + 1, b + 2, n + 2, b + 1, n + 2, n + 1)
+      // Left side wall (0 -> 1 -> n+1, 0 -> n+1 -> n+0)
+      indices.push(b, b + 1, n + 1, b, n + 1, n)
+      // Right side wall (2 -> 3 -> n+3, 2 -> n+3 -> n+2)
+      indices.push(b + 2, b + 3, n + 3, b + 2, n + 3, n + 2)
+    }
+  }
+
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+
+function trimPolyline(
+  points: THREE.Vector3[],
+  trimStart: number,
+  trimEnd: number
+): THREE.Vector3[] {
+  if (points.length < 2 || (trimStart <= 0 && trimEnd <= 0)) return points
+
+  const cum: number[] = [0]
+  for (let i = 1; i < points.length; i++) {
+    cum.push(cum[i - 1] + points[i].distanceTo(points[i - 1]))
+  }
+  const total = cum[cum.length - 1]
+  const s0 = Math.max(0, trimStart)
+  const s1 = total - Math.max(0, trimEnd)
+  if (s1 - s0 < 0.25) return points
+
+  const interpAt = (target: number): THREE.Vector3 => {
+    for (let i = 1; i < cum.length; i++) {
+      if (cum[i] >= target - 1e-6) {
+        const seg = cum[i] - cum[i - 1]
+        const t = seg > 1e-6 ? Math.max(0, Math.min(1, (target - cum[i - 1]) / seg)) : 0
+        return new THREE.Vector3().lerpVectors(points[i - 1], points[i], t)
+      }
+    }
+    return points[points.length - 1].clone()
+  }
+
+  const out: THREE.Vector3[] = [interpAt(s0)]
+  for (let i = 1; i < points.length - 1; i++) {
+    if (cum[i] > s0 + 0.05 && cum[i] < s1 - 0.05) {
+      out.push(points[i])
+    }
+  }
+  out.push(interpAt(s1))
+  return out
+}
+
+// ── Curved Roads, S-Curves & Smooth U-Turns ───────────────────────────────────
+function CurvedRoadsMesh() {
+  const meshes = useMemo(() => {
+    const hw = ROAD_HALF_WIDTH
+    const swOut = hw + SIDEWALK_W
+    const edgeIn = hw - 0.16
+    const edgeOut = hw - 0.04
+
+    return CURVED_ROADS.map((cr) => {
+      const pts = cr.points
+      const p0 = pts[0]
+      const p1 = pts[1]
+      const pn1 = pts[pts.length - 2]
+      const pn = pts[pts.length - 1]
+
+      // Endpoint tangents & outward normals (left = -offset, right = +offset)
+      const sLen = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1
+      const sTx = (p1.x - p0.x) / sLen
+      const sTz = (p1.z - p0.z) / sLen
+
+      const eLen = Math.hypot(pn.x - pn1.x, pn.z - pn1.z) || 1
+      const eTx = (pn.x - pn1.x) / eLen
+      const eTz = (pn.z - pn1.z) / eLen
+
+      // Only trim sidewalks & white edges on sides where a perpendicular road joins the node
+      const startTrimLeft = hasRoadInDir(cr.fromId, sTz, -sTx) ? hw : 0
+      const startTrimRight = hasRoadInDir(cr.fromId, -sTz, sTx) ? hw : 0
+      const endTrimLeft = hasRoadInDir(cr.toId, eTz, -eTx) ? hw : 0
+      const endTrimRight = hasRoadInDir(cr.toId, -eTz, eTx) ? hw : 0
+
+      const leftPts = trimPolyline(pts, startTrimLeft, endTrimLeft)
+      const rightPts = trimPolyline(pts, startTrimRight, endTrimRight)
+
+      const roadGeo = buildCurvedRibbonGeometry(pts, -hw, hw, 0.041, -0.02)
+      const swLeftGeo = buildCurvedRibbonGeometry(leftPts, -swOut, -hw, 0.095, 0.01)
+      const swRightGeo = buildCurvedRibbonGeometry(rightPts, hw, swOut, 0.095, 0.01)
+      const edgeLeftGeo = buildCurvedRibbonGeometry(leftPts, -edgeOut, -edgeIn, 0.046, 0.04)
+      const edgeRightGeo = buildCurvedRibbonGeometry(rightPts, edgeIn, edgeOut, 0.046, 0.04)
+
+      // Center dashes along the curve, stopping cleanly outside end intersections
+      let totalLen = 0
+      for (let i = 1; i < pts.length; i++) {
+        totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z)
+      }
+      const dashMargin = hw + 1.0
+      const dashes: { x: number; z: number; rotY: number }[] = []
+      let acc = 0
+      let nextDash = dashMargin
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]
+        const b = pts[i]
+        const segLen = Math.hypot(b.x - a.x, b.z - a.z)
+        acc += segLen
+        if (acc >= nextDash && totalLen - acc >= dashMargin) {
+          nextDash = acc + 3.4
+          dashes.push({
+            x: (a.x + b.x) * 0.5,
+            z: (a.z + b.z) * 0.5,
+            rotY: Math.atan2(b.x - a.x, b.z - a.z),
+          })
+        }
+      }
+
+      return { id: cr.id, roadGeo, swLeftGeo, swRightGeo, edgeLeftGeo, edgeRightGeo, dashes }
+    })
+  }, [])
+
+  const roadMat = mat(C.road, { roughness: 0.9 })
+  const swMat = mat(C.sidewalk, { roughness: 0.82 })
+  const lineMat = mat(C.roadLine, { roughness: 0.65 })
+
+  return (
+    <group>
+      {meshes.map((m) => (
+        <group key={m.id}>
+          <mesh geometry={m.roadGeo} material={roadMat} receiveShadow />
+          <mesh geometry={m.swLeftGeo} material={swMat} receiveShadow />
+          <mesh geometry={m.swRightGeo} material={swMat} receiveShadow />
+          <mesh geometry={m.edgeLeftGeo} material={lineMat} />
+          <mesh geometry={m.edgeRightGeo} material={lineMat} />
+          {m.dashes.map((d, idx) => (
+            <mesh
+              key={idx}
+              position={[d.x, 0.047, d.z]}
+              rotation={[0, d.rotY, 0]}
+              scale={[0.15, 0.015, 1.4]}
+              geometry={boxGeo1}
+              material={lineMat}
+            />
+          ))}
+        </group>
+      ))}
+    </group>
+  )
+}
+
+// ── Roundabouts (Bundaran) with Central Islands & Clean Road Entrances ──────
+function RoundaboutsMesh() {
+  const ringDashes = useMemo(() => {
+    const items: { x: number; z: number; rotY: number }[] = []
+    for (const rb of ROUNDABOUTS) {
+      const count = 16
+      for (let i = 0; i < count; i++) {
+        const a = ((i + 0.5) / count) * Math.PI * 2
+        items.push({
+          x: rb.x + Math.cos(a) * rb.midRadius,
+          z: rb.z - Math.sin(a) * rb.midRadius,
+          rotY: a,
+        })
+      }
+    }
+    return items
+  }, [])
+
+  // Corner sidewalk arcs only in the 4 quadrants BETWEEN incoming roads (never blocking entrances)
+  const cornerAngles = useMemo(() => {
+    const rb = ROUNDABOUTS[0]
+    const gap = Math.asin(Math.min(0.95, ROAD_HALF_WIDTH / rb.outerRadius)) // ~0.40 rad
+    const arcLen = Math.PI / 2 - gap * 2
+    return [gap, Math.PI / 2 + gap, Math.PI + gap, (Math.PI * 3) / 2 + gap].map((start) => ({
+      start,
+      len: arcLen,
+    }))
+  }, [])
+
+  return (
+    <group>
+      {ROUNDABOUTS.map((rb, idx) => (
+        <group key={rb.id} position={[rb.x, 0, rb.z]}>
+          {/* 4 curved corner sidewalk fillets flush with connecting sidewalks */}
+          {cornerAngles.map((ca, ci) => (
+            <mesh key={ci} position={[0, 0.094, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+              <ringGeometry args={[rb.outerRadius, rb.outerRadius + SIDEWALK_W, 16, 1, ca.start, ca.len]} />
+              <meshStandardMaterial color={C.sidewalk} roughness={0.82} />
+            </mesh>
+          ))}
+
+          {/* Asphalt driving ring (flush with straight roads at y = 0.041) */}
+          <mesh position={[0, 0.041, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <ringGeometry args={[rb.innerRadius, rb.outerRadius, 40]} />
+            <meshStandardMaterial color={C.road} roughness={0.9} />
+          </mesh>
+
+          {/* Outer edge line arcs between entrances */}
+          {cornerAngles.map((ca, ci) => (
+            <mesh key={`edge-${ci}`} position={[0, 0.046, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[rb.outerRadius - 0.14, rb.outerRadius - 0.02, 14, 1, ca.start, ca.len]} />
+              <meshStandardMaterial color={C.roadLine} roughness={0.65} />
+            </mesh>
+          ))}
+
+          {/* Inner island curb */}
+          <mesh position={[0, 0.06, 0]} receiveShadow>
+            <cylinderGeometry args={[rb.innerRadius, rb.innerRadius + 0.12, 0.12, 28]} />
+            <meshStandardMaterial color={C.sidewalk} roughness={0.8} />
+          </mesh>
+
+          {/* Central grass mound */}
+          <mesh position={[0, 0.11, 0]} receiveShadow>
+            <cylinderGeometry args={[rb.innerRadius - 0.35, rb.innerRadius - 0.3, 0.08, 28]} />
+            <meshStandardMaterial color={C.parkGrass} roughness={0.9} />
+          </mesh>
+
+          {/* Central monument: grand fountain in rb-park, sculptural tree/flower bed in others */}
+          {idx === 0 ? (
+            <group>
+              <mesh position={[0, 0.3, 0]} castShadow>
+                <cylinderGeometry args={[1.6, 1.8, 0.36, 16]} />
+                <meshStandardMaterial color={C.lightGray} />
+              </mesh>
+              <mesh position={[0, 0.46, 0]}>
+                <cylinderGeometry args={[1.38, 1.38, 0.08, 16]} />
+                <meshStandardMaterial color={C.water} transparent opacity={0.85} />
+              </mesh>
+              <mesh position={[0, 0.95, 0]} castShadow>
+                <cylinderGeometry args={[0.18, 0.24, 1.1, 8]} />
+                <meshStandardMaterial color={C.white} />
+              </mesh>
+              <mesh position={[0, 1.6, 0]}>
+                <cylinderGeometry args={[0.58, 0.64, 0.28, 10]} />
+                <meshStandardMaterial color={C.lightGray} />
+              </mesh>
+              <mesh position={[0, 2.0, 0]}>
+                <sphereGeometry args={[0.25, 10, 8]} />
+                <meshStandardMaterial color={C.yellow} emissive={C.yellow} emissiveIntensity={0.25} />
+              </mesh>
+            </group>
+          ) : (
+            <group>
+              <mesh position={[0, 0.65, 0]}>
+                <cylinderGeometry args={[0.18, 0.25, 1.1, 6]} />
+                <meshStandardMaterial color={C.trunk} />
+              </mesh>
+              <mesh position={[0, 1.65, 0]} castShadow>
+                <sphereGeometry args={[1.05, 10, 8]} />
+                <meshStandardMaterial color={idx === 1 ? C.broadleaf1 : C.foliage1} />
+              </mesh>
+              {[0, 1, 2, 3, 4, 5].map((fi) => {
+                const fa = (fi / 6) * Math.PI * 2
+                return (
+                  <mesh key={fi} position={[Math.cos(fa) * 1.9, 0.2, Math.sin(fa) * 1.9]}>
+                    <sphereGeometry args={[0.32, 6, 5]} />
+                    <meshStandardMaterial color={fi % 2 === 0 ? C.coral : C.yellow} />
+                  </mesh>
+                )
+              })}
+            </group>
+          )}
+        </group>
+      ))}
+
+      {ringDashes.map((d, i) => (
+        <mesh
+          key={i}
+          position={[d.x, 0.047, d.z]}
+          rotation={[0, d.rotY, 0]}
+          scale={[0.14, 0.015, 1.2]}
+          geometry={boxGeo1}
+          material={mat(C.roadLine, { roughness: 0.65 })}
+        />
+      ))}
+    </group>
+  )
+}
+
+// ── Instanced straight road spans, sidewalks, dashes & active crosswalks ──────
 function InstancedRoads() {
-  const roadCount = ROAD_LINES.length * 2 // 13 H + 13 V = 26
-  const totalLen = (ROAD_LINES[ROAD_LINES.length - 1] - ROAD_LINES[0]) + ROAD_WIDTH // 172.6
-  const spanLen = 14 - ROAD_WIDTH // 9.4 (clear span between intersections)
-  const spanCount = ROAD_LINES.length * BLOCK_CENTERS.length * 2 // 13 * 12 * 2 = 312 spans
-  const sideCount = spanCount * 2 // L + R sidewalk / edge line per span = 624
-  const dashesPerSpan = 3
-  const dashCount = spanCount * dashesPerSpan // 936
-  const interCount = ROAD_LINES.length * ROAD_LINES.length // 169
-  const zebraCount = interCount * 16 // 2704
+  const { roadPieces, sidewalks, edges, dashes, crosswalks } = useMemo(() => {
+    const swOffset = ROAD_HALF_WIDTH + SIDEWALK_W * 0.5
+    const edgeOffset = ROAD_HALF_WIDTH - 0.12
+
+    const roadList: { x: number; z: number; len: number; rotY: number }[] = []
+    const swList: { x: number; z: number; len: number; rotY: number }[] = []
+    const edgeList: { x: number; z: number; len: number; rotY: number }[] = []
+    const dashList: { x: number; z: number; rotY: number }[] = []
+
+    const computeTrim = (
+      nodeId: string,
+      outX: number,
+      outZ: number,
+      sideX: number,
+      sideZ: number,
+      isHorizontalSpan: boolean
+    ): { sw: number; edge: number } => {
+      const rb = ROUNDABOUT_BY_ID.get(nodeId)
+      if (rb) {
+        const swRingTouch = Math.sqrt(rb.outerRadius * rb.outerRadius - ROAD_HALF_WIDTH * ROAD_HALF_WIDTH)
+        const edgeRingTouch = Math.sqrt(rb.outerRadius * rb.outerRadius - edgeOffset * edgeOffset)
+        return {
+          sw: Math.max(0, swRingTouch - rb.midRadius),
+          edge: Math.max(0, edgeRingTouch - rb.midRadius),
+        }
+      }
+      if (hasRoadInDir(nodeId, sideX, sideZ)) {
+        return { sw: ROAD_HALF_WIDTH, edge: ROAD_HALF_WIDTH }
+      }
+      if (hasRoadInDir(nodeId, outX, outZ)) {
+        return { sw: 0, edge: 0 }
+      }
+      // 90° L-corner outer side: close corner cleanly with X-span covering corner square
+      return {
+        sw: isHorizontalSpan ? -(ROAD_HALF_WIDTH + SIDEWALK_W) : -ROAD_HALF_WIDTH,
+        edge: isHorizontalSpan ? -ROAD_HALF_WIDTH : -(ROAD_HALF_WIDTH - 0.18),
+      }
+    }
+
+    for (const sp of STRAIGHT_ROAD_SPANS) {
+      const dx = sp.visBx - sp.visAx
+      const dz = sp.visBz - sp.visAz
+      const len = Math.hypot(dx, dz)
+      if (len < 0.5) continue
+      const ux = dx / len
+      const uz = dz / len
+      const rotY = Math.atan2(dx, dz)
+      const isHoriz = Math.abs(ux) > 0.5
+
+      const rbA = ROUNDABOUT_BY_ID.get(sp.fromId)
+      const rbB = ROUNDABOUT_BY_ID.get(sp.toId)
+
+      // Extend asphalt past L-corner endpoints so no square gap appears in outer turn corner
+      const extA = !rbA && !hasRoadInDir(sp.fromId, -ux, -uz) ? ROAD_HALF_WIDTH : 0
+      const extB = !rbB && !hasRoadInDir(sp.toId, ux, uz) ? ROAD_HALF_WIDTH : 0
+      const rMid = (-extA + (len + extB)) * 0.5
+      roadList.push({
+        x: sp.visAx + ux * rMid,
+        z: sp.visAz + uz * rMid,
+        len: len + extA + extB + 0.08,
+        rotY,
+      })
+
+      // Right-hand (+1) and left-hand (-1) perpendicular directions
+      const px = -uz
+      const pz = ux
+
+      for (const sideSign of [1, -1] as const) {
+        const sx = px * sideSign
+        const sz = pz * sideSign
+        const tA = computeTrim(sp.fromId, -ux, -uz, sx, sz, isHoriz)
+        const tB = computeTrim(sp.toId, ux, uz, sx, sz, isHoriz)
+
+        const swLen = len - tA.sw - tB.sw
+        if (swLen > 0.4) {
+          const midSw = (tA.sw + (len - tB.sw)) * 0.5
+          swList.push({
+            x: sp.visAx + ux * midSw + sx * swOffset,
+            z: sp.visAz + uz * midSw + sz * swOffset,
+            len: swLen,
+            rotY,
+          })
+        }
+
+        const edgeLen = len - tA.edge - tB.edge
+        if (edgeLen > 0.4) {
+          const midEdge = (tA.edge + (len - tB.edge)) * 0.5
+          edgeList.push({
+            x: sp.visAx + ux * midEdge + sx * edgeOffset,
+            z: sp.visAz + uz * midEdge + sz * edgeOffset,
+            len: edgeLen,
+            rotY,
+          })
+        }
+      }
+
+      // Center dashes stop cleanly outside intersections AND outside roundabout outer ring
+      const dashStart = rbA ? rbA.outerRadius - rbA.midRadius + 1.6 : ROAD_HALF_WIDTH + 1.4
+      const dashEnd = len - (rbB ? rbB.outerRadius - rbB.midRadius + 1.6 : ROAD_HALF_WIDTH + 1.4)
+      for (let d = dashStart; d <= dashEnd; d += 3.2) {
+        dashList.push({
+          x: sp.visAx + ux * d,
+          z: sp.visAz + uz * d,
+          rotY,
+        })
+      }
+    }
+
+    // Crosswalks only on directions at active intersections that actually have a road
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const
+    const zebraList: { x: number; z: number; rotY: number }[] = []
+    for (const inter of ACTIVE_INTERSECTIONS) {
+      for (const [dx, dz] of dirs) {
+        if (!hasRoadInDir(inter.id, dx, dz)) continue
+        const rotY = dx !== 0 ? Math.PI / 2 : 0
+        for (let s = 0; s < 5; s++) {
+          const t = (s - 2.0) * 0.85
+          zebraList.push({
+            x: inter.x + dx * (ROAD_HALF_WIDTH + 0.55) + dz * t,
+            z: inter.z + dz * (ROAD_HALF_WIDTH + 0.55) + dx * t,
+            rotY,
+          })
+        }
+      }
+    }
+
+    return {
+      roadPieces: roadList,
+      sidewalks: swList,
+      edges: edgeList,
+      dashes: dashList,
+      crosswalks: zebraList,
+    }
+  }, [])
 
   const roadMeshRef = useRef<THREE.InstancedMesh>(null)
   const swRef = useRef<THREE.InstancedMesh>(null)
@@ -101,137 +565,59 @@ function InstancedRoads() {
 
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D()
-    const swOffset = ROAD_WIDTH / 2 + 0.625 // 2.3 + 0.625 = 2.925 (width 1.25)
-    const edgeOffset = ROAD_WIDTH / 2 - 0.12
 
-    // 1. Seamless flat asphalt grid (all top faces at y = 0.04)
-    let rIdx = 0
-    for (const l of ROAD_LINES) {
-      // Horizontal
-      dummy.position.set(0, 0.01, l)
-      dummy.rotation.set(0, 0, 0)
-      dummy.scale.set(totalLen, 0.06, ROAD_WIDTH)
+    roadPieces.forEach((rp, i) => {
+      dummy.position.set(rp.x, 0.01, rp.z)
+      dummy.rotation.set(0, rp.rotY, 0)
+      dummy.scale.set(ROAD_WIDTH, 0.06, rp.len)
       dummy.updateMatrix()
-      roadMeshRef.current?.setMatrixAt(rIdx++, dummy.matrix)
+      roadMeshRef.current?.setMatrixAt(i, dummy.matrix)
+    })
 
-      // Vertical
-      dummy.position.set(l, 0.01, 0)
-      dummy.rotation.set(0, Math.PI / 2, 0)
-      dummy.scale.set(totalLen, 0.06, ROAD_WIDTH)
+    sidewalks.forEach((sw, i) => {
+      dummy.position.set(sw.x, 0.055, sw.z)
+      dummy.rotation.set(0, sw.rotY, 0)
+      dummy.scale.set(SIDEWALK_W, 0.08, sw.len)
       dummy.updateMatrix()
-      roadMeshRef.current?.setMatrixAt(rIdx++, dummy.matrix)
-    }
+      swRef.current?.setMatrixAt(i, dummy.matrix)
+    })
 
-    // 2. Per-span sidewalks, edge lines, and dashes (never cross intersections)
-    let sIdx = 0
-    let dIdx = 0
-    const dashOffsets = [-2.0, 0, 2.0]
+    edges.forEach((e, i) => {
+      dummy.position.set(e.x, 0.044, e.z)
+      dummy.rotation.set(0, e.rotY, 0)
+      dummy.scale.set(0.12, 0.015, e.len)
+      dummy.updateMatrix()
+      edgeRef.current?.setMatrixAt(i, dummy.matrix)
+    })
 
-    for (const r of ROAD_LINES) {
-      for (const c of BLOCK_CENTERS) {
-        // Horizontal span centered at (c, r)
-        dummy.rotation.set(0, 0, 0)
-        dummy.scale.set(spanLen, 0.08, 1.25)
-        dummy.position.set(c, 0.05, r + swOffset)
-        dummy.updateMatrix()
-        swRef.current?.setMatrixAt(sIdx, dummy.matrix)
+    dashes.forEach((d, i) => {
+      dummy.position.set(d.x, 0.045, d.z)
+      dummy.rotation.set(0, d.rotY, 0)
+      dummy.scale.set(0.15, 0.015, 1.4)
+      dummy.updateMatrix()
+      dashRef.current?.setMatrixAt(i, dummy.matrix)
+    })
 
-        dummy.scale.set(spanLen, 0.015, 0.11)
-        dummy.position.set(c, 0.043, r + edgeOffset)
-        dummy.updateMatrix()
-        edgeRef.current?.setMatrixAt(sIdx, dummy.matrix)
-        sIdx++
-
-        dummy.scale.set(spanLen, 0.08, 1.25)
-        dummy.position.set(c, 0.05, r - swOffset)
-        dummy.updateMatrix()
-        swRef.current?.setMatrixAt(sIdx, dummy.matrix)
-
-        dummy.scale.set(spanLen, 0.015, 0.11)
-        dummy.position.set(c, 0.043, r - edgeOffset)
-        dummy.updateMatrix()
-        edgeRef.current?.setMatrixAt(sIdx, dummy.matrix)
-        sIdx++
-
-        for (const doff of dashOffsets) {
-          dummy.scale.set(1.35, 0.015, 0.14)
-          dummy.position.set(c + doff, 0.044, r)
-          dummy.updateMatrix()
-          dashRef.current?.setMatrixAt(dIdx++, dummy.matrix)
-        }
-
-        // Vertical span centered at (r, c)
-        dummy.rotation.set(0, Math.PI / 2, 0)
-        dummy.scale.set(spanLen, 0.08, 1.25)
-        dummy.position.set(r + swOffset, 0.05, c)
-        dummy.updateMatrix()
-        swRef.current?.setMatrixAt(sIdx, dummy.matrix)
-
-        dummy.scale.set(spanLen, 0.015, 0.11)
-        dummy.position.set(r + edgeOffset, 0.043, c)
-        dummy.updateMatrix()
-        edgeRef.current?.setMatrixAt(sIdx, dummy.matrix)
-        sIdx++
-
-        dummy.scale.set(spanLen, 0.08, 1.25)
-        dummy.position.set(r - swOffset, 0.05, c)
-        dummy.updateMatrix()
-        swRef.current?.setMatrixAt(sIdx, dummy.matrix)
-
-        dummy.scale.set(spanLen, 0.015, 0.11)
-        dummy.position.set(r - edgeOffset, 0.043, c)
-        dummy.updateMatrix()
-        edgeRef.current?.setMatrixAt(sIdx, dummy.matrix)
-        sIdx++
-
-        for (const doff of dashOffsets) {
-          dummy.scale.set(1.35, 0.015, 0.14)
-          dummy.position.set(r, 0.044, c + doff)
-          dummy.updateMatrix()
-          dashRef.current?.setMatrixAt(dIdx++, dummy.matrix)
-        }
-      }
-    }
-
-    // 3. Zebra crosswalks cleanly framed at each intersection approach
-    let zIdx = 0
-    const dirs = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as const
-
-    for (const z of ROAD_LINES) {
-      for (const x of ROAD_LINES) {
-        for (const [dx, dz] of dirs) {
-          const rotY = dx !== 0 ? Math.PI / 2 : 0
-          for (let s = 0; s < 4; s++) {
-            const t = (s - 1.5) * 0.56
-            const ox = dx * (ROAD_WIDTH / 2 + 0.52) + dz * t
-            const oz = dz * (ROAD_WIDTH / 2 + 0.52) + dx * t
-            dummy.position.set(x + ox, 0.045, z + oz)
-            dummy.rotation.set(0, rotY, 0)
-            dummy.scale.set(0.32, 0.016, 0.95)
-            dummy.updateMatrix()
-            zebraRef.current?.setMatrixAt(zIdx++, dummy.matrix)
-          }
-        }
-      }
-    }
+    crosswalks.forEach((z, i) => {
+      dummy.position.set(z.x, 0.046, z.z)
+      dummy.rotation.set(0, z.rotY, 0)
+      dummy.scale.set(0.36, 0.016, 0.98)
+      dummy.updateMatrix()
+      zebraRef.current?.setMatrixAt(i, dummy.matrix)
+    })
 
     ;[roadMeshRef, swRef, edgeRef, dashRef, zebraRef].forEach((r) => {
       if (r.current) r.current.instanceMatrix.needsUpdate = true
     })
-  }, [totalLen, spanLen])
+  }, [roadPieces, sidewalks, edges, dashes, crosswalks])
 
   return (
     <group>
-      <instancedMesh ref={roadMeshRef} args={[boxGeo1, mat(C.road, { roughness: 0.9 }), roadCount]} receiveShadow />
-      <instancedMesh ref={swRef} args={[boxGeo1, mat(C.sidewalk, { roughness: 0.82 }), sideCount]} receiveShadow />
-      <instancedMesh ref={edgeRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), sideCount]} />
-      <instancedMesh ref={dashRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), dashCount]} />
-      <instancedMesh ref={zebraRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), zebraCount]} />
+      <instancedMesh ref={roadMeshRef} args={[boxGeo1, mat(C.road, { roughness: 0.9 }), roadPieces.length]} receiveShadow />
+      <instancedMesh ref={swRef} args={[boxGeo1, mat(C.sidewalk, { roughness: 0.82 }), sidewalks.length]} receiveShadow />
+      <instancedMesh ref={edgeRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), edges.length]} />
+      <instancedMesh ref={dashRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), dashes.length]} />
+      <instancedMesh ref={zebraRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), crosswalks.length]} />
     </group>
   )
 }
@@ -246,6 +632,14 @@ function InstancedProps({ isEvening }: { isEvening: boolean }) {
     const benchList: { x: number; z: number; rot: number }[] = []
     const flowerColors = ['#F28C88', '#F6D982', '#C3A8E2', '#FFFFFF']
 
+    const safePropSpot = (px: number, pz: number, pad = 1.1) => {
+      if (distToRoadNetwork(px, pz) < ROAD_HALF_WIDTH + pad) return false
+      for (const rb of ROUNDABOUTS) {
+        if (Math.hypot(px - rb.x, pz - rb.z) < rb.outerRadius + pad + 0.3) return false
+      }
+      return true
+    }
+
     for (const bx of BLOCK_CENTERS) {
       for (const bz of BLOCK_CENTERS) {
         const district = getDistrictAt(bx, bz)
@@ -253,52 +647,58 @@ function InstancedProps({ isEvening }: { isEvening: boolean }) {
 
         if (district.id === 'park') {
           const offsets = [
-            [-2.7, -2.7],
-            [2.7, -2.7],
-            [-2.7, 2.7],
-            [2.7, 2.7],
+            [-2.3, -2.3],
+            [2.3, -2.3],
+            [-2.3, 2.3],
+            [2.3, 2.3],
           ]
           for (let i = 0; i < offsets.length; i++) {
             const tx = bx + offsets[i][0]
             const tz = bz + offsets[i][1]
-            if (!isOnAnyRoadLine(tx, 3.2) && !isOnAnyRoadLine(tz, 3.2)) {
+            if (safePropSpot(tx, tz, 1.0)) {
               if ((h + i) % 2 === 0) {
-                pines.push({ x: tx, z: tz, s: 0.92 + ((h + i) % 3) * 0.14 })
+                pines.push({ x: tx, z: tz, s: 0.9 + ((h + i) % 3) * 0.12 })
               } else {
-                rounds.push({ x: tx, z: tz, s: 0.85 + ((h + i) % 3) * 0.12 })
+                rounds.push({ x: tx, z: tz, s: 0.82 + ((h + i) % 3) * 0.1 })
               }
             }
           }
-          // Park benches & flower patches
-          if (h % 2 === 0) {
-            benchList.push({ x: bx - 1.5, z: bz + 3.4, rot: 0 })
+          if (h % 2 === 0 && safePropSpot(bx - 1.2, bz + 2.4, 0.8)) {
+            benchList.push({ x: bx - 1.2, z: bz + 2.4, rot: 0 })
           }
-          flowerList.push({
-            x: bx + 1.8,
-            z: bz - 1.2,
-            color: flowerColors[h % flowerColors.length],
-          })
-          bushList.push({ x: bx - 3.3, z: bz, s: 0.75 })
+          if (safePropSpot(bx + 1.5, bz - 1.0, 0.8)) {
+            flowerList.push({
+              x: bx + 1.5,
+              z: bz - 1.0,
+              color: flowerColors[h % flowerColors.length],
+            })
+          }
+          if (safePropSpot(bx - 2.3, bz, 0.8)) {
+            bushList.push({ x: bx - 2.3, z: bz, s: 0.7 })
+          }
         } else {
-          // Corner trees & shrubs on non-park blocks
           if (h % 2 === 0) {
-            const tx = bx + (h % 4 === 0 ? -3.3 : 3.3)
-            const tz = bz + ((h >> 2) % 2 === 0 ? -3.3 : 3.3)
-            if (!isOnAnyRoadLine(tx, 3.2) && !isOnAnyRoadLine(tz, 3.2)) {
+            const tx = bx + (h % 4 === 0 ? -2.4 : 2.4)
+            const tz = bz + ((h >> 2) % 2 === 0 ? -2.4 : 2.4)
+            if (safePropSpot(tx, tz, 1.0)) {
               if (h % 4 === 0) {
-                rounds.push({ x: tx, z: tz, s: 0.8 + (h % 3) * 0.08 })
+                rounds.push({ x: tx, z: tz, s: 0.78 + (h % 3) * 0.08 })
               } else {
-                pines.push({ x: tx, z: tz, s: 0.8 + (h % 3) * 0.08 })
+                pines.push({ x: tx, z: tz, s: 0.78 + (h % 3) * 0.08 })
               }
             }
           }
           if (h % 3 === 1) {
-            bushList.push({ x: bx - 3.2, z: bz + 3.2, s: 0.7 })
-            flowerList.push({
-              x: bx + 3.1,
-              z: bz - 3.1,
-              color: flowerColors[(h >> 3) % flowerColors.length],
-            })
+            if (safePropSpot(bx - 2.3, bz + 2.3, 0.85)) {
+              bushList.push({ x: bx - 2.3, z: bz + 2.3, s: 0.65 })
+            }
+            if (safePropSpot(bx + 2.3, bz - 2.3, 0.85)) {
+              flowerList.push({
+                x: bx + 2.3,
+                z: bz - 2.3,
+                color: flowerColors[(h >> 3) % flowerColors.length],
+              })
+            }
           }
         }
       }
@@ -307,19 +707,36 @@ function InstancedProps({ isEvening }: { isEvening: boolean }) {
     // Perimeter green valley forest outside city boundary
     for (let a = -98; a <= 98; a += 9) {
       const jitter = ((Math.abs(a * 31) % 7) - 3) * 0.8
-      pines.push({ x: a, z: -96 + jitter, s: 1.25 + (Math.abs(a) % 3) * 0.2 })
-      pines.push({ x: a, z: 96 + jitter, s: 1.25 + (Math.abs(a) % 3) * 0.2 })
-      rounds.push({ x: -96 + jitter, z: a, s: 1.15 + (Math.abs(a) % 3) * 0.15 })
-      rounds.push({ x: 96 + jitter, z: a, s: 1.15 + (Math.abs(a) % 3) * 0.15 })
+      pines.push({ x: a, z: -97 + jitter, s: 1.25 + (Math.abs(a) % 3) * 0.2 })
+      pines.push({ x: a, z: 97 + jitter, s: 1.25 + (Math.abs(a) % 3) * 0.2 })
+      rounds.push({ x: -97 + jitter, z: a, s: 1.15 + (Math.abs(a) % 3) * 0.15 })
+      rounds.push({ x: 97 + jitter, z: a, s: 1.15 + (Math.abs(a) % 3) * 0.15 })
     }
 
+    // Place street lamps strictly along active sidewalks, clear of roundabouts & removed spans
     const lampPts: { x: number; z: number; dir: number }[] = []
+    const validLampSpot = (lx: number, lz: number) => {
+      const d = distToRoadNetwork(lx, lz)
+      if (d < ROAD_HALF_WIDTH + 0.35 || d > ROAD_HALF_WIDTH + 1.15) return false
+      for (const rb of ROUNDABOUTS) {
+        if (Math.hypot(lx - rb.x, lz - rb.z) < rb.outerRadius + 1.3) return false
+      }
+      return true
+    }
     for (let i = 0; i < ROAD_LINES.length; i += 2) {
       const r = ROAD_LINES[i]
       for (let j = 0; j < BLOCK_CENTERS.length; j += 2) {
         const c = BLOCK_CENTERS[j]
-        lampPts.push({ x: r - 3.05, z: c, dir: 1 })
-        lampPts.push({ x: c, z: r + 3.05, dir: -1 })
+        const lx1 = r - (ROAD_HALF_WIDTH + 0.55)
+        const lz1 = c
+        if (validLampSpot(lx1, lz1)) {
+          lampPts.push({ x: lx1, z: lz1, dir: 1 })
+        }
+        const lx2 = c
+        const lz2 = r + (ROAD_HALF_WIDTH + 0.55)
+        if (validLampSpot(lx2, lz2)) {
+          lampPts.push({ x: lx2, z: lz2, dir: -1 })
+        }
       }
     }
 
@@ -1057,19 +1474,25 @@ function ParkGazebo({ x, z }: { x: number; z: number }) {
   )
 }
 
-// ── Outer scenic valley hills surrounding the city ────────────────────────────
+// ── Outer scenic valley hills strictly outside the square city boundary ────────
 function OuterHills() {
   const hills = useMemo(() => {
     const list: { x: number; z: number; rx: number; ry: number; rz: number; color: string }[] = []
     for (let i = 0; i < 20; i++) {
       const a = (i / 20) * Math.PI * 2
-      const dist = 122 + (i % 3) * 14
+      const ux = Math.cos(a)
+      const uz = Math.sin(a)
+      const rx = 18 + (i % 4) * 5
+      const rz = 16 + ((i + 1) % 3) * 5
+      // Square boundary radius at angle `a` + safety margin + hill semi-axis
+      const squareEdge = WORLD_HALF / Math.max(Math.abs(ux), Math.abs(uz))
+      const dist = squareEdge + 24 + Math.max(rx, rz) + (i % 3) * 10
       list.push({
-        x: Math.cos(a) * dist,
-        z: Math.sin(a) * dist,
-        rx: 18 + (i % 4) * 5,
+        x: ux * dist,
+        z: uz * dist,
+        rx,
         ry: 6 + (i % 3) * 3.5,
-        rz: 16 + ((i + 1) % 3) * 5,
+        rz,
         color: i % 2 === 0 ? C.hill1 : C.hill2,
       })
     }
@@ -1095,6 +1518,17 @@ function InstancedBlockPads() {
     const urban: { x: number; z: number }[] = []
     for (const bx of BLOCK_CENTERS) {
       for (const bz of BLOCK_CENTERS) {
+        // Skip pads whose centers fall inside a curved road or roundabout ring
+        if (distToRoadNetwork(bx, bz) < ROAD_HALF_WIDTH + 1.4) continue
+        let nearRb = false
+        for (const rb of ROUNDABOUTS) {
+          if (Math.hypot(bx - rb.x, bz - rb.z) < rb.outerRadius + 2.4) {
+            nearRb = true
+            break
+          }
+        }
+        if (nearRb) continue
+
         const d = getDistrictAt(bx, bz)
         if (d.id === 'park') {
           park.push({ x: bx, z: bz })
@@ -1115,23 +1549,23 @@ function InstancedBlockPads() {
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D()
     greenBlocks.forEach((b, i) => {
-      dummy.position.set(b.x, 0.03, b.z)
+      dummy.position.set(b.x, 0.028, b.z)
       dummy.rotation.set(0, 0, 0)
-      dummy.scale.set(7.1, 0.06, 7.1)
+      dummy.scale.set(5.1, 0.056, 5.1)
       dummy.updateMatrix()
       greenRef.current?.setMatrixAt(i, dummy.matrix)
     })
     parkBlocks.forEach((b, i) => {
-      dummy.position.set(b.x, 0.032, b.z)
+      dummy.position.set(b.x, 0.03, b.z)
       dummy.rotation.set(0, 0, 0)
-      dummy.scale.set(7.2, 0.065, 7.2)
+      dummy.scale.set(5.2, 0.06, 5.2)
       dummy.updateMatrix()
       parkRef.current?.setMatrixAt(i, dummy.matrix)
     })
     urbanBlocks.forEach((b, i) => {
-      dummy.position.set(b.x, 0.03, b.z)
+      dummy.position.set(b.x, 0.028, b.z)
       dummy.rotation.set(0, 0, 0)
-      dummy.scale.set(7.1, 0.06, 7.1)
+      dummy.scale.set(5.1, 0.056, 5.1)
       dummy.updateMatrix()
       urbanRef.current?.setMatrixAt(i, dummy.matrix)
     })
@@ -1153,7 +1587,7 @@ function InstancedBlockPads() {
 export default function CityGround() {
   const timeOfDay = useGameStore((s) => s.settings.timeOfDay)
   const isEvening = timeOfDay === 'night' || timeOfDay === 'sunset'
-  const groundSize = WORLD_HALF * 2 + 120
+  const groundSize = WORLD_HALF * 2 + 220
 
   return (
     <group>
@@ -1166,8 +1600,12 @@ export default function CityGround() {
       {/* Outer rolling green hills */}
       <OuterHills />
 
-      {/* Instanced 13×13 roads, sidewalks, dashes, intersections */}
+      {/* Instanced straight roads, sidewalks, dashes, intersections */}
       <InstancedRoads />
+
+      {/* Curved roads, S-curves, U-turns & roundabouts */}
+      <CurvedRoadsMesh />
+      <RoundaboutsMesh />
 
       {/* Instanced district block pads */}
       <InstancedBlockPads />
@@ -1195,8 +1633,7 @@ export default function CityGround() {
         <CityHallBuilding />
       </group>
 
-      {/* Park & Plaza Features */}
-      <Fountain x={-7} z={-35} />
+      {/* Park & Plaza Features (clear of roundabouts) */}
       <Fountain x={-35} z={21} />
       <ParkPond x={7} z={-49} />
       <ParkGazebo x={-7} z={-63} />

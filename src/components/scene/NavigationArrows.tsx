@@ -35,9 +35,9 @@ function buildSmoothRoadCurve(rawPath: THREE.Vector3[]): THREE.Vector3[] {
     const vOutZ = next.z - curr.z
     const lenOut = Math.hypot(vOutX, vOutZ) || 1
 
-    // Check if there is an actual turn at this intersection
+    // Only round sharp grid intersection corners; leave dense curved/roundabout arcs untouched
     const dot = (vInX * vOutX + vInZ * vOutZ) / (lenIn * lenOut)
-    if (dot > 0.98) {
+    if (dot > 0.7 || lenIn < 4.0 || lenOut < 4.0) {
       pts.push(new THREE.Vector3(curr.x, RIBBON_Y, curr.z))
       continue
     }

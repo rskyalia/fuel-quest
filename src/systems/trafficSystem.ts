@@ -5,6 +5,7 @@ import {
   ROAD_NODE_LIST,
   ROAD_NODES,
   getRightLanePoint,
+  getSegmentWaypoints,
 } from './roadNetwork'
 import { shouldNPCStop } from './trafficLightSystem'
 
@@ -68,6 +69,16 @@ const VEHICLE_TYPE_POOL: NPCVehicleType[] = [
   'van',
 ]
 
+// Stores per-NPC multi-point waypoint queue for curved roads & roundabouts
+interface NPCRouteTracker {
+  waypoints: THREE.Vector3[]
+  wpIndex: number
+  prevAnchor: THREE.Vector3
+  edgeId: string
+}
+
+const npcRouteMap = new Map<string, NPCRouteTracker>()
+
 function pickNextNode(prevId: string, currentId: string, blockedEdges?: Set<string>): string {
   const node = ROAD_NODES.get(currentId)
   if (!node || node.neighbors.length === 0) return currentId
@@ -102,26 +113,40 @@ function findSpawnPair(
   playerPos: THREE.Vector3,
   existing: NPCVehicleState[],
   blockedEdges?: Set<string>
-): { fromId: string; toId: string; x: number; z: number; rot: number } | null {
-  const candidates = ROAD_NODE_LIST.filter((n) => {
+): {
+  fromId: string
+  toId: string
+  x: number
+  z: number
+  rot: number
+  waypoints: THREE.Vector3[]
+  wpIndex: number
+  prevAnchor: THREE.Vector3
+} | null {
+  const activeNodes = ROAD_NODE_LIST.filter((n) => n.neighbors.length > 0)
+  const candidates = activeNodes.filter((n) => {
     const d = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z)
     return d >= MIN_SPAWN_DIST && d <= MAX_SPAWN_DIST
   })
-  const pool = candidates.length > 0 ? candidates : ROAD_NODE_LIST
+  const pool = candidates.length > 0 ? candidates : activeNodes
 
-  for (let attempt = 0; attempt < 16; attempt++) {
+  for (let attempt = 0; attempt < 18; attempt++) {
     const from = pool[Math.floor(Math.random() * pool.length)]
     const neighbors = from.neighbors.filter(
       (nid) => !blockedEdges?.has(`${from.id}->${nid}`)
     )
     if (neighbors.length === 0) continue
     const toId = neighbors[Math.floor(Math.random() * neighbors.length)]
-    const to = ROAD_NODES.get(toId)!
-    const lanePt = getRightLanePoint(from.pos, to.pos, LANE_OFFSET)
-    const midX = (from.pos.x + lanePt.x) * 0.5 + (lanePt.x - to.pos.x) * 0.5
-    const midZ = (from.pos.z + lanePt.z) * 0.5 + (lanePt.z - to.pos.z) * 0.5
+    const wps = getSegmentWaypoints(from.id, toId)
+    if (wps.length === 0) continue
 
-    // Avoid overlapping existing NPCs or player
+    const midIdx = Math.floor(wps.length / 2)
+    const anchor = midIdx > 0 ? wps[midIdx - 1] : from.pos
+    const target = wps[midIdx]
+    const lanePt = getRightLanePoint(anchor, target, LANE_OFFSET)
+    const midX = (anchor.x + lanePt.x) * 0.5
+    const midZ = (anchor.z + lanePt.z) * 0.5
+
     if (Math.hypot(midX - playerPos.x, midZ - playerPos.z) < 12) continue
     let crowded = false
     for (let i = 0; i < existing.length; i++) {
@@ -134,8 +159,17 @@ function findSpawnPair(
     }
     if (crowded) continue
 
-    const rot = Math.atan2(to.pos.x - from.pos.x, to.pos.z - from.pos.z)
-    return { fromId: from.id, toId, x: midX, z: midZ, rot }
+    const rot = Math.atan2(target.x - anchor.x, target.z - anchor.z)
+    return {
+      fromId: from.id,
+      toId,
+      x: midX,
+      z: midZ,
+      rot,
+      waypoints: wps,
+      wpIndex: midIdx,
+      prevAnchor: anchor.clone(),
+    }
   }
   return null
 }
@@ -145,6 +179,7 @@ export function createInitialTrafficPool(
   activeCount: number,
   blockedEdges?: Set<string>
 ): NPCVehicleState[] {
+  npcRouteMap.clear()
   const pool: NPCVehicleState[] = []
   for (let i = 0; i < MAX_TRAFFIC_POOL; i++) {
     const type = VEHICLE_TYPE_POOL[i % VEHICLE_TYPE_POOL.length]
@@ -153,8 +188,18 @@ export function createInitialTrafficPool(
     const isActive = i < activeCount
     const spawn = isActive ? findSpawnPair(playerPos, pool, blockedEdges) : null
 
+    const npcId = `npc-${i}`
+    if (spawn) {
+      npcRouteMap.set(npcId, {
+        waypoints: spawn.waypoints,
+        wpIndex: spawn.wpIndex,
+        prevAnchor: spawn.prevAnchor,
+        edgeId: `${spawn.fromId}->${spawn.toId}`,
+      })
+    }
+
     pool.push({
-      id: `npc-${i}`,
+      id: npcId,
       type,
       color,
       x: spawn?.x ?? 0,
@@ -192,7 +237,6 @@ export function stepTrafficPool(
       continue
     }
 
-    // Recycle or spawn if inactive or too far outside camera range
     const distToPlayer = Math.hypot(npc.x - playerPos.x, npc.z - playerPos.z)
     if (!npc.active || distToPlayer > DESPAWN_RADIUS) {
       const spawn = findSpawnPair(playerPos, pool, blockedEdges)
@@ -206,6 +250,12 @@ export function stepTrafficPool(
         npc.speed = npc.maxSpeed * 0.65
         npc.isStopped = false
         npc.active = true
+        npcRouteMap.set(npc.id, {
+          waypoints: spawn.waypoints,
+          wpIndex: spawn.wpIndex,
+          prevAnchor: spawn.prevAnchor,
+          edgeId: `${spawn.fromId}->${spawn.toId}`,
+        })
       } else {
         npc.active = false
       }
@@ -219,16 +269,38 @@ export function stepTrafficPool(
       continue
     }
 
-    const laneTarget = getRightLanePoint(fromNode.pos, toNode.pos, LANE_OFFSET)
+    const expectedEdgeId = `${npc.currentNodeId}->${npc.targetNodeId}`
+    let tracker = npcRouteMap.get(npc.id)
+    if (!tracker || tracker.edgeId !== expectedEdgeId || tracker.waypoints.length === 0) {
+      const wps = getSegmentWaypoints(npc.currentNodeId, npc.targetNodeId, npc.prevNodeId)
+      tracker = {
+        waypoints: wps.length > 0 ? wps : [toNode.pos.clone()],
+        wpIndex: 0,
+        prevAnchor: fromNode.pos.clone(),
+        edgeId: expectedEdgeId,
+      }
+      npcRouteMap.set(npc.id, tracker)
+    }
+
+    const currWp = tracker.waypoints[Math.min(tracker.wpIndex, tracker.waypoints.length - 1)]
+    const laneTarget = getRightLanePoint(tracker.prevAnchor, currWp, LANE_OFFSET)
     const dx = laneTarget.x - npc.x
     const dz = laneTarget.z - npc.z
     const distToTarget = Math.hypot(dx, dz)
 
-    if (distToTarget < 1.35) {
-      const nextId = pickNextNode(npc.currentNodeId, npc.targetNodeId, blockedEdges)
-      npc.prevNodeId = npc.currentNodeId
-      npc.currentNodeId = npc.targetNodeId
-      npc.targetNodeId = nextId
+    if (distToTarget < 1.55) {
+      tracker.prevAnchor = currWp.clone()
+      tracker.wpIndex += 1
+      if (tracker.wpIndex >= tracker.waypoints.length) {
+        const nextId = pickNextNode(npc.currentNodeId, npc.targetNodeId, blockedEdges)
+        const nextWps = getSegmentWaypoints(npc.targetNodeId, nextId, npc.currentNodeId)
+        npc.prevNodeId = npc.currentNodeId
+        npc.currentNodeId = npc.targetNodeId
+        npc.targetNodeId = nextId
+        tracker.waypoints = nextWps.length > 0 ? nextWps : [ROAD_NODES.get(nextId)!.pos.clone()]
+        tracker.wpIndex = 0
+        tracker.edgeId = `${npc.currentNodeId}->${npc.targetNodeId}`
+      }
     }
 
     // Desired direction and heading
@@ -237,22 +309,21 @@ export function stepTrafficPool(
       Math.sin(desiredRot - npc.rotation),
       Math.cos(desiredRot - npc.rotation)
     )
-    npc.rotation += rotDiff * Math.min(1, 7.0 * clampedDt)
+    npc.rotation += rotDiff * Math.min(1, 8.5 * clampedDt)
 
     const fwdX = Math.sin(npc.rotation)
     const fwdZ = Math.cos(npc.rotation)
 
-    // Determine target speed based on intersection proximity, other NPCs, and player
+    // Slow gently on curves/turns
     let desiredSpeed = npc.maxSpeed
-    if (distToTarget < 4.5 && Math.abs(rotDiff) > 0.25) {
-      desiredSpeed = Math.min(desiredSpeed, npc.maxSpeed * 0.55)
+    if (Math.abs(rotDiff) > 0.25) {
+      desiredSpeed = Math.min(desiredSpeed, npc.maxSpeed * 0.6)
     }
 
     let mustStop = false
 
     // Check traffic light
-    const atRedLight = shouldNPCStop(npc.x, npc.z, fwdX, fwdZ)
-    if (atRedLight) {
+    if (shouldNPCStop(npc.x, npc.z, fwdX, fwdZ)) {
       mustStop = true
     }
 
@@ -299,7 +370,9 @@ export function stepTrafficPool(
     } else {
       npc.isStopped = false
       const accel = npc.speed < desiredSpeed ? 8.0 : 12.0
-      npc.speed += Math.sign(desiredSpeed - npc.speed) * Math.min(Math.abs(desiredSpeed - npc.speed), accel * clampedDt)
+      npc.speed +=
+        Math.sign(desiredSpeed - npc.speed) *
+        Math.min(Math.abs(desiredSpeed - npc.speed), accel * clampedDt)
     }
 
     npc.x += fwdX * npc.speed * clampedDt
