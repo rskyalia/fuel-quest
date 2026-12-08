@@ -62,8 +62,10 @@ export interface BuildingSpec {
   w: number
   d: number
   floors: number
+  bodyColor: string
   accentColor: string
-  roofStyle: 'flat' | 'parapet' | 'equipment'
+  roofColor: string
+  roofStyle: 'gabled' | 'flat' | 'parapet' | 'setback' | 'terrace'
   hasStorefront: boolean
   hasBalcony: boolean
   rotation: number
@@ -118,14 +120,17 @@ const RESERVED_BLOCKS = new Set<string>([
 ])
 
 const PALETTE_BY_DISTRICT: Record<DistrictInfo['id'], string[]> = {
-  residential: ['#A8CDBB', '#85B8D1', '#F6D982', '#E88C87'],
-  school: ['#E88C87', '#85B8D1', '#F6D982'],
-  commercial: ['#F4B87A', '#E88C87', '#85B8D1', '#F6D982'],
-  center: ['#85B8D1', '#A8CDBB', '#F4B87A'],
-  science: ['#A8CDBB', '#85B8D1', '#B9D6D9'],
-  park: ['#A8CDBB', '#9DC4A8'],
-  gas_station: ['#F6D982', '#E88C87'],
+  residential: ['#7FC3A8', '#70B0CE', '#F0CB6E', '#E47E78'],
+  school: ['#E47E78', '#70B0CE', '#F0CB6E'],
+  commercial: ['#F0A969', '#E47E78', '#70B0CE', '#F0CB6E'],
+  center: ['#6AA9C9', '#7FC3A8', '#E47E78'],
+  science: ['#7FC3A8', '#6AA9C9', '#99C7D4'],
+  park: ['#7FC3A8', '#8CC49B'],
+  gas_station: ['#F0CB6E', '#E47E78'],
 }
+
+const BODY_TINTS = ['#FAFBF9', '#F5F7F6', '#FFFDF8', '#F4F7FA']
+const GABLE_ROOF_COLORS = ['#DC7E74', '#6E9DBB', '#7BB397', '#DFB662']
 
 // Deterministic hash so city layout never shifts between renders
 function blockHash(bx: number, bz: number): number {
@@ -150,19 +155,31 @@ export const PROCEDURAL_BUILDINGS: BuildingSpec[] = (() => {
 
       const colors = PALETTE_BY_DISTRICT[district.id]
       const accentColor = colors[h % colors.length]
-      const roofStyles: BuildingSpec['roofStyle'][] = ['flat', 'parapet', 'equipment']
-      const roofStyle = roofStyles[(h >> 2) % roofStyles.length]
+      const bodyColor = BODY_TINTS[(h >> 1) % BODY_TINTS.length]
+      const roofColor = GABLE_ROOF_COLORS[(h >> 4) % GABLE_ROOF_COLORS.length]
 
       const isTall = district.id === 'center' || district.id === 'commercial' || district.id === 'science'
       const floors = district.id === 'residential'
         ? 1 + (h % 2)
-        : isTall
+        : district.id === 'center'
           ? 2 + (h % 3)
-          : 1 + (h % 2)
+          : isTall
+            ? 2 + (h % 2)
+            : 1 + (h % 2)
+
+      let roofStyle: BuildingSpec['roofStyle']
+      if (district.id === 'residential' || (district.id === 'park' && floors <= 2)) {
+        roofStyle = h % 3 === 0 ? 'terrace' : 'gabled'
+      } else if (floors >= 3) {
+        roofStyle = h % 2 === 0 ? 'setback' : 'parapet'
+      } else {
+        const opts: BuildingSpec['roofStyle'][] = ['flat', 'parapet', 'terrace']
+        roofStyle = opts[(h >> 2) % opts.length]
+      }
 
       // Fit safely inside 14-unit grid (road half-width 2.3 + sidewalk 1.4 => inner half-size <= 3.7)
-      const w = 4.2 + ((h >> 3) % 3) * 0.7 // 4.2 .. 5.6
-      const d = 4.0 + ((h >> 5) % 3) * 0.6 // 4.0 .. 5.2
+      const w = 4.3 + ((h >> 3) % 3) * 0.65 // 4.3 .. 5.6
+      const d = 4.1 + ((h >> 5) % 3) * 0.55 // 4.1 .. 5.2
 
       list.push({
         id: `b_${bx}_${bz}`,
@@ -171,7 +188,9 @@ export const PROCEDURAL_BUILDINGS: BuildingSpec[] = (() => {
         w,
         d,
         floors,
+        bodyColor,
         accentColor,
+        roofColor,
         roofStyle,
         hasStorefront: district.id === 'commercial' || district.id === 'center' || (h % 4 === 0),
         hasBalcony: district.id === 'residential' || (floors >= 2 && h % 5 === 0),

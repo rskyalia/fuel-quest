@@ -10,7 +10,6 @@ import type { GasStationSpot } from '../../types'
 
 function SingleGasStation({ station }: { station: GasStationSpot }) {
   const gameState = useGameStore((s) => s.gameState)
-  const openQuiz = useGameStore((s) => s.openQuiz)
   const markerRef = useRef<THREE.Mesh>(null)
   const glowRef = useRef<THREE.Mesh>(null)
 
@@ -32,97 +31,135 @@ function SingleGasStation({ station }: { station: GasStationSpot }) {
 
   return (
     <group position={[station.position.x, 0, station.position.z]}>
-      {/* Ground forecourt */}
+      {/* Paved concrete forecourt + subtle border */}
       <mesh position={[0, 0.04, 0]} receiveShadow>
         <boxGeometry args={[9.4, 0.08, 9.4]} />
-        <meshStandardMaterial color="#F0F1EF" />
+        <meshStandardMaterial color="#E5E8E7" roughness={0.85} />
       </mesh>
 
-      {/* Canopy */}
-      <mesh position={[0, 3.4, -0.5]} castShadow>
-        <boxGeometry args={[8.4, 0.25, 6.4]} />
-        <meshStandardMaterial color="#F4F5F3" />
+      {/* Canopy roof with coral + golden fascia */}
+      <mesh position={[0, 3.45, -0.5]} castShadow>
+        <boxGeometry args={[8.5, 0.28, 6.4]} />
+        <meshStandardMaterial color="#FAFBF9" roughness={0.5} />
       </mesh>
-      {[
-        { pos: [0, 3.4, -3.65] as [number, number, number], args: [8.4, 0.3, 0.2] as [number, number, number] },
-        { pos: [0, 3.4, 2.65] as [number, number, number], args: [8.4, 0.3, 0.2] as [number, number, number] },
-        { pos: [-4.1, 3.4, -0.5] as [number, number, number], args: [0.2, 0.3, 6.4] as [number, number, number] },
-        { pos: [4.1, 3.4, -0.5] as [number, number, number], args: [0.2, 0.3, 6.4] as [number, number, number] },
-      ].map((trim, i) => (
-        <mesh key={i} position={trim.pos}>
-          <boxGeometry args={trim.args} />
-          <meshStandardMaterial color="#DDE2E0" />
-        </mesh>
-      ))}
+      <mesh position={[0, 3.65, -0.5]}>
+        <boxGeometry args={[8.6, 0.14, 6.5]} />
+        <meshStandardMaterial color="#E88C87" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, 3.3, -3.65]}>
+        <boxGeometry args={[8.54, 0.1, 0.1]} />
+        <meshStandardMaterial color="#F6D982" emissive="#F6D982" emissiveIntensity={0.25} />
+      </mesh>
+      <mesh position={[0, 3.3, 2.65]}>
+        <boxGeometry args={[8.54, 0.1, 0.1]} />
+        <meshStandardMaterial color="#F6D982" emissive="#F6D982" emissiveIntensity={0.25} />
+      </mesh>
+
+      {/* 4 slim pillars with colored bases */}
       {[
         [-3.2, -2.8],
         [-3.2, 1.8],
         [3.2, -2.8],
         [3.2, 1.8],
       ].map(([x, z], i) => (
-        <mesh key={i} position={[x, 1.7, z]}>
-          <cylinderGeometry args={[0.11, 0.11, 3.4, 8]} />
-          <meshStandardMaterial color="#F4F5F3" />
-        </mesh>
+        <group key={i} position={[x, 0, z]}>
+          <mesh position={[0, 1.75, 0]} castShadow>
+            <cylinderGeometry args={[0.12, 0.12, 3.4, 10]} />
+            <meshStandardMaterial color="#F4F5F3" />
+          </mesh>
+          <mesh position={[0, 0.25, 0]}>
+            <cylinderGeometry args={[0.19, 0.21, 0.45, 10]} />
+            <meshStandardMaterial color="#E88C87" />
+          </mesh>
+        </group>
       ))}
 
-      {/* Station building */}
+      {/* Mini-mart station office */}
       <mesh position={[0, 1.4, 3.6]} castShadow receiveShadow>
         <boxGeometry args={[5.8, 2.8, 2.2]} />
-        <meshStandardMaterial color="#F4F5F3" />
+        <meshStandardMaterial color="#FAFBF9" roughness={0.55} />
       </mesh>
-      <mesh position={[0, 2.85, 3.6]}>
-        <boxGeometry args={[6.0, 0.15, 2.4]} />
+      <mesh position={[0, 2.86, 3.6]}>
+        <boxGeometry args={[6.0, 0.18, 2.4]} />
         <meshStandardMaterial color="#DDE2E0" />
       </mesh>
-      <mesh position={[0, 0.9, 4.72]}>
-        <boxGeometry args={[1.2, 1.8, 0.1]} />
-        <meshStandardMaterial color="#B9D6D9" />
+      <mesh position={[0, 2.35, 2.48]}>
+        <boxGeometry args={[5.84, 0.35, 0.08]} />
+        <meshStandardMaterial color="#7FC3A8" />
       </mesh>
-      <mesh position={[0, 2.35, 4.75]}>
-        <boxGeometry args={[3.2, 0.65, 0.12]} />
+      {/* Front glass storefront facing pumps */}
+      <mesh position={[0, 1.05, 2.49]}>
+        <boxGeometry args={[2.6, 1.8, 0.06]} />
+        <meshStandardMaterial color="#88C8DC" roughness={0.1} />
+      </mesh>
+      {/* Rear glass door & sign */}
+      <mesh position={[0, 1.0, 4.71]}>
+        <boxGeometry args={[1.4, 1.9, 0.08]} />
+        <meshStandardMaterial color="#88C8DC" roughness={0.1} />
+      </mesh>
+      <mesh position={[0, 2.35, 4.74]}>
+        <boxGeometry args={[3.4, 0.65, 0.1]} />
         <meshStandardMaterial color="#E88C87" />
       </mesh>
 
-      {/* Fuel pumps */}
-      {[-1.8, 1.8].map((x, i) => (
+      {/* Roadside Fuel Totem Sign */}
+      <group position={[-4.0, 0, -3.8]}>
+        <mesh position={[0, 1.9, 0]} castShadow>
+          <boxGeometry args={[0.9, 3.8, 0.28]} />
+          <meshStandardMaterial color="#FAFBF9" />
+        </mesh>
+        <mesh position={[0, 3.1, 0]}>
+          <boxGeometry args={[0.94, 0.9, 0.32]} />
+          <meshStandardMaterial color="#E88C87" />
+        </mesh>
+        <mesh position={[0, 2.0, 0]}>
+          <boxGeometry args={[0.72, 0.5, 0.32]} />
+          <meshStandardMaterial color="#A8CDBB" emissive="#7BB89E" emissiveIntensity={0.25} />
+        </mesh>
+      </group>
+
+      {/* Fuel Pump Islands */}
+      {[-1.7, 1.7].map((x, i) => (
         <group key={i} position={[x, 0, -0.8]}>
-          <mesh position={[0, 0.75, 0]}>
-            <boxGeometry args={[0.7, 1.5, 0.5]} />
-            <meshStandardMaterial color="#F4F5F3" />
+          {/* Curb island */}
+          <mesh position={[0, 0.09, 0]}>
+            <boxGeometry args={[1.2, 0.14, 1.8]} />
+            <meshStandardMaterial color="#CFD5D3" />
           </mesh>
-          <mesh position={[0, 1.15, 0.26]}>
-            <boxGeometry args={[0.72, 0.18, 0.02]} />
-            <meshStandardMaterial color="#85B8D1" />
+          <mesh position={[0, 0.82, 0]} castShadow>
+            <boxGeometry args={[0.72, 1.45, 0.52]} />
+            <meshStandardMaterial color="#FAFBF9" />
           </mesh>
-          <mesh position={[0, 1.6, 0]}>
-            <boxGeometry args={[0.75, 0.25, 0.55]} />
-            <meshStandardMaterial color="#DDE2E0" />
+          <mesh position={[0, 1.22, 0.27]}>
+            <boxGeometry args={[0.74, 0.2, 0.03]} />
+            <meshStandardMaterial color="#6AA9C9" />
           </mesh>
-          <mesh position={[0, 0.7, 0.26]}>
-            <boxGeometry args={[0.4, 0.5, 0.05]} />
+          <mesh position={[0, 1.62, 0]}>
+            <boxGeometry args={[0.78, 0.24, 0.58]} />
+            <meshStandardMaterial color="#E88C87" />
+          </mesh>
+          <mesh position={[0, 0.78, 0.27]}>
+            <boxGeometry args={[0.42, 0.48, 0.05]} />
             <meshStandardMaterial
-              color={isRefueling ? '#A8CDBB' : '#B9D6D9'}
-              emissive={isRefueling ? '#A8CDBB' : '#000000'}
-              emissiveIntensity={isRefueling ? 0.45 : 0}
+              color={isRefueling ? '#A8CDBB' : '#88C8DC'}
+              emissive={isRefueling ? '#A8CDBB' : '#5BBCD6'}
+              emissiveIntensity={isRefueling ? 0.55 : 0.18}
             />
           </mesh>
         </group>
       ))}
 
       {isApproaching && (
-        <mesh ref={glowRef} position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh ref={glowRef} position={[0, 0.09, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[4.4, 5.2, 28]} />
-          <meshBasicMaterial color="#F6D982" transparent opacity={0.45} side={THREE.DoubleSide} />
+          <meshBasicMaterial color="#F6D982" transparent opacity={0.55} side={THREE.DoubleSide} />
         </mesh>
       )}
 
       <mesh ref={markerRef} position={[0, 5.6, 0]}>
-        <octahedronGeometry args={[0.5, 0]} />
-        <meshStandardMaterial color="#F6D982" />
+        <octahedronGeometry args={[0.52, 0]} />
+        <meshStandardMaterial color="#F6D982" emissive="#F6D982" emissiveIntensity={0.2} />
       </mesh>
-
-      
 
       {isRefueling && (
         <Html zIndexRange={[20, 0]} position={[0, 5, 0]} center>
