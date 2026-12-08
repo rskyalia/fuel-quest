@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { Line } from '@react-three/drei'
 import { useGameStore } from '../../store/gameStore'
 import { DESTINATIONS } from '../../data/missions'
 import { findPath, getNearestNodeId } from '../../systems/roadNetwork'
@@ -110,31 +111,7 @@ export default function NavigationArrows() {
 
   return (
     <group>
-      {/* Outer glow line (wider, more transparent) */}
-      <primitive object={new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(pathPoints),
-        new THREE.LineBasicMaterial({
-          color: '#FF6B9D',
-          linewidth: 12,
-          transparent: true,
-          opacity: 0.4,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-        })
-      )} ref={glowLineRef} />
-
-      {/* Main path line (bright pink, glowing) */}
-      <primitive object={new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(pathPoints),
-        new THREE.LineBasicMaterial({
-          color: '#FF6B9D',
-          linewidth: 6,
-          transparent: true,
-          opacity: 0.9,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-        })
-      )} ref={pathLineRef} />
+      <Line points={pathPoints} color="#FF6B9D" lineWidth={10} transparent opacity={0.85} depthWrite={false} />
     </group>
   )
 }

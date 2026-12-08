@@ -172,7 +172,9 @@ export function pickNextQuestion(
   customQuestions: Question[],
   excludeIds: string[] = []
 ): Question {
-  const pool = selectQuestionPool(source, customQuestions)
+  const all = selectQuestionPool(source, customQuestions)
+  const easy = all.filter((q) => q.grade <= 3 && q.difficulty === 'easy')
+  const pool = easy.length >= 4 ? easy : all
   const fresh = pool.filter((q) => !excludeIds.includes(q.id))
   const candidates = fresh.length > 0 ? fresh : pool
   return candidates[Math.floor(Math.random() * candidates.length)]

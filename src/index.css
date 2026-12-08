@@ -120,6 +120,10 @@
     transform: translateY(0);
   }
 
+  button { transition: transform 0.15s ease; }
+  button:active:not(:disabled) { transform: scale(0.94); }
+  button:focus-visible { outline: 4px solid #FB8500; outline-offset: 2px; }
+
   /* Scrollbar hide */
   .scrollbar-hide::-webkit-scrollbar { display: none; }
   .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }

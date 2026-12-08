@@ -514,7 +514,7 @@ export default function HUD() {
 
       {/* ── Active mission card (top-left below fuel on mobile, bottom-center on desktop) ── */}
       {activeMission && (
-        <div className="absolute top-[160px] left-3 w-[56vw] max-w-[240px] md:top-auto md:bottom-5 md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-sm md:px-4">
+        <div className="absolute top-[210px] left-3 w-[56vw] max-w-[240px] md:top-auto md:bottom-5 md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-sm md:px-4">
           <div style={{ ...chip, padding: '12px 14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div
@@ -684,7 +684,7 @@ export default function HUD() {
               Tekan E untuk mengisi bensin
             </p>
             <p style={{ fontSize: 11, color: '#64748B' }}>
-              Jawab soal dengan benar untuk +30 Bensin!
+              Jawab soal dengan benar untuk +50 Bensin!
             </p>
           </div>
         </div>

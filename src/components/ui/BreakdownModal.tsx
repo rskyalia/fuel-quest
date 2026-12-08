@@ -63,13 +63,13 @@ export default function BreakdownModal() {
   const title = outOfFuel
     ? 'Bensin Habis!'
     : isCollision
-      ? 'Tabrakan!'
+      ? 'Ups, Senggolan!'
       : 'Mobil Mogok!'
 
   const subtitle = outOfFuel
     ? 'Tangki bensin kosong di tengah jalan.'
     : isCollision
-      ? 'Mobilmu menabrak kendaraan lain — bensin berkurang 10%!'
+      ? 'Tenang, bensinmu tidak berkurang.'
       : 'Mesin berhenti mendadak.'
 
   const headline = outOfFuel
@@ -163,7 +163,7 @@ export default function BreakdownModal() {
             <h2 style={{ fontWeight: 900, fontSize: 18, color: '#48545A', marginBottom: 2 }}>
               {title}
             </h2>
-            <p style={{ fontSize: 11, fontWeight: 600, color: '#7A9099' }}>
+            <p style={{ fontSize: 15, fontWeight: 700, color: '#7A9099' }}>
               {subtitle}
             </p>
           </div>
@@ -173,7 +173,7 @@ export default function BreakdownModal() {
             <p style={{ fontWeight: 700, fontSize: 13, color: '#48545A', marginBottom: 6 }}>
               {headline}
             </p>
-            <p style={{ fontSize: 11, color: '#7A9099', lineHeight: 1.4 }}>
+            <p style={{ fontSize: 14, color: '#7A9099', lineHeight: 1.4 }}>
               {detail}
             </p>
           </div>

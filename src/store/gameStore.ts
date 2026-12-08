@@ -14,12 +14,12 @@ import { saveAttempt } from '../systems/learningAnalytics'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 export const MAX_FUEL = 100
-export const INITIAL_FUEL = 60
-export const FUEL_REWARD = 30
-export const FUEL_CONSUMPTION_RATE = 0.18 // fuel per world-unit driven (reduced so focus is on quiz)
+export const INITIAL_FUEL = 100
+export const FUEL_REWARD = 50
+export const FUEL_CONSUMPTION_RATE = 0.08 // fuel per world-unit driven (reduced so focus is on quiz)
 export const FUEL_PENALTY_COLLISION = 10 // 10% fuel loss on collision
 
-const SETTINGS_STORAGE_KEY = 'fuel-quest-settings-v2'
+const SETTINGS_STORAGE_KEY = 'fuel-quest-settings-v3'
 
 export type BreakdownReason = 'wrong_answer' | 'out_of_fuel' | 'collision' | null
 export type AnswerResult = 'correct' | 'incorrect' | null
@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   graphicsQuality: 'medium',
   cameraFov: 60,
   cameraMode: 'chase',
-  trafficDensity: 'medium',
+  trafficDensity: 'low',
   questionSource: 'both',
   selectedCharacter: 'male-a',
   weatherType: 'clear',
@@ -256,7 +256,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       gameState: 'QUIZ',
       currentQuestion: question,
       answerResult: null,
-      lastQuestionIds: [...lastQuestionIds, question.id].slice(-12),
+      lastQuestionIds: [...lastQuestionIds, question.id].slice(-6),
       wrongAttempts: 0,
       quizContext: 'gas_station',
       quizOpenTime: Date.now(),
@@ -270,7 +270,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       gameState: 'QUIZ',
       currentQuestion: question,
       answerResult: null,
-      lastQuestionIds: [...lastQuestionIds, question.id].slice(-12),
+      lastQuestionIds: [...lastQuestionIds, question.id].slice(-6),
       wrongAttempts: 0,
       quizContext: 'destination',
       quizOpenTime: Date.now(),
@@ -370,7 +370,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         // This is handled through the runId increment in completeMission flow
       }
     } else if (answerResult === 'incorrect') {
-      if (wrongAttempts >= 2) {
+      if (wrongAttempts >= Number.MAX_SAFE_INTEGER) {
         // Failed twice: restart from checkpoint
         set({
           gameState: 'BREAKDOWN',
@@ -388,7 +388,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         set({
           currentQuestion: question,
           answerResult: null,
-          lastQuestionIds: [...lastQuestionIds, question.id].slice(-12),
+          lastQuestionIds: [...lastQuestionIds, question.id].slice(-6),
           quizOpenTime: Date.now(),
         })
       }
@@ -403,7 +403,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       currentQuestion: question,
       answerResult: null,
       breakdownReason: null,
-      lastQuestionIds: [...lastQuestionIds, question.id].slice(-12),
+      lastQuestionIds: [...lastQuestionIds, question.id].slice(-6),
       wrongAttempts: 0,
       quizContext: 'gas_station',
       quizOpenTime: Date.now(),
@@ -415,7 +415,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return
     
     // Reduce fuel by 10%
-    const fuelLoss = maxFuel * 0.10
+    const fuelLoss = maxFuel * 0
     const newFuel = Math.max(0, fuel - fuelLoss)
     
     set({
