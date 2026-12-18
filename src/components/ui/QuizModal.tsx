@@ -78,12 +78,15 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
   const wrongAttempts = useGameStore((s) => s.wrongAttempts)
 
   const [selected, setSelected] = useState<number | null>(null)
-  const [result, setResult] = useState<'correct' | 'incorrect' | null>(null)
+  const result = useGameStore(s => s.answerResult)
   const [showExplanation, setShowExplanation] = useState(true)
   const confirmedRef = useRef(false)
 
   useEffect(() => {
-    if (!result) return
+    if (!result) {
+      confirmedRef.current = false
+      return
+    }
     const delay = result === 'correct' ? 3500 : 8000
     const t = setTimeout(() => {
       if (!confirmedRef.current) {
@@ -114,14 +117,12 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
     } else {
       sfx.wrong()
     }
-    setResult(outcome)
+
   }
 
   const getCardBorder = (idx: number): React.CSSProperties => {
     if (!answered) {
-      return selected === idx
-        ? { background: meta.color + '18', border: `2px solid ${meta.color}` }
-        : { background: ['#FFE3E0', '#DDF0FF', '#FFF3C4', '#DFF5E1'][idx % 4], border: '3px solid #fff' }
+      return { background: ['#FFE3E0', '#DDF0FF', '#FFF3C4', '#DFF5E1'][idx % 4], border: '3px solid #fff' }
     }
     if (idx === currentQuestion.correctAnswer) {
       return { background: 'rgba(168,205,187,0.18)', border: '2px solid #A8CDBB' }
@@ -133,15 +134,15 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
   }
 
   const getLetterState = (idx: number): 'default' | 'selected' | 'correct' | 'wrong' => {
-    if (!answered) return selected === idx ? 'selected' : 'default'
+    if (!answered) return 'default'
     if (idx === currentQuestion.correctAnswer) return 'correct'
     if (idx === selected && result === 'incorrect') return 'wrong'
     return 'default'
   }
 
   const isDestinationQuiz = quizContext === 'destination'
-  const fuelRewardText = isDestinationQuiz 
-    ? 'Jawab benar → Misi Selesai!' 
+  const fuelRewardText = isDestinationQuiz
+    ? 'Jawab benar → Misi Selesai!'
     : `Jawab benar → +${FUEL_REWARD} Bensin & +10 XP`
 
   return (
@@ -215,7 +216,7 @@ function QuizModalContent({ currentQuestion }: { currentQuestion: Question }) {
                 border: '1px solid rgba(232,140,135,0.25)',
               }}>
                 <span style={{ fontSize: 9, fontWeight: 700, color: '#E88C87' }}>
-                  Tidak apa-apa, ayo coba soal yang baru!
+                  Tidak apa-apa, ayo coba lagi!
                 </span>
               </div>
             )}

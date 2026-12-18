@@ -124,29 +124,10 @@ export function findNearestTrafficLight(x: number, z: number, maxDist = 22): str
   return best
 }
 
-/**
- * Returns whether an NPC approaching intersection (ix, iz) in direction (dx, dz)
- * should stop right now.
- */
-export function shouldNPCStop(
-  npcX: number,
-  npcZ: number,
-  dx: number,
-  dz: number
-): boolean {
-  const tlId = findNearestTrafficLight(npcX, npcZ, 18)
-  if (!tlId) return false
 
-  const phase = getPhaseForId(tlId)
-  const tl = TL.find((t) => t.id === tlId)
-  if (!tl) return false
-
-  const dist = Math.hypot(npcX - tl.position.x, npcZ - tl.position.z)
-  // Only check within approach corridor (3–9 m from intersection)
-  if (dist < 3 || dist > 9) return false
-
-  // Determine movement axis
-  const movingNS = Math.abs(dz) > Math.abs(dx)
-  const lane = movingNS ? 'ns' : 'ew'
-  return isLaneStopped(phase, lane)
+export function signalStopsApproach(nodeId: string, dx: number, dz: number) {
+  const phase = phaseCache.get(nodeId.replace(/^n/, 'tl_'))
+  return phase !== undefined && isLaneStopped(phase, Math.abs(dz) > Math.abs(dx) ? 'ns' : 'ew')
 }
+
+syncPhaseCache()

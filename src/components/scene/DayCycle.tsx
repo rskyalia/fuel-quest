@@ -84,7 +84,7 @@ export default function DayCycle({ shadowSize, shadowsEnabled }: DayCycleProps) 
     ambient.intensity = ambientIntensity
     ambient.color.set(ambientColor)
 
-    const car = carPositionRef.current
+    const car = useGameStore.getState().gameState === 'MAIN_MENU' ? { x: 0, z: -20 } : carPositionRef.current
     const sp = next.sunPosition
     sun.position.set(car.x + sp[0], sp[1], car.z + sp[2])
     targetObj.position.set(car.x, 0, car.z)
@@ -144,7 +144,7 @@ export default function DayCycle({ shadowSize, shadowsEnabled }: DayCycleProps) 
 
       <ambientLight ref={ambientRef} intensity={1.05} color="#F3F7FB" />
       <hemisphereLight ref={hemiRef} args={['#A4D6F3', '#96B89A', 0.55]} />
-      <directionalLight ref={fillRef} position={[-42, 36, -32]} intensity={0.65} color="#D4E6F5" />
+      <directionalLight ref={fillRef} position={[-42, 36, -32]} intensity={0.43} color="#D4E6F5" />
     </>
   )
 }

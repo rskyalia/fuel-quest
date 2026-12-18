@@ -101,6 +101,42 @@ function GradientSkyDome({ zenith, horizon }: { zenith: string; horizon: string 
   )
 }
 
+function Balloon() {
+  const group = useRef<THREE.Group>(null)
+  useFrame(({ clock, size }) => {
+    if (!group.current) return
+    const t = clock.elapsedTime
+    const narrow = size.width < size.height
+    const x = narrow ? -32 + Math.sin(t * 0.055) * 2 : -24 + Math.sin(t * 0.055) * 6
+    group.current.position.set(x, 19 + Math.sin(t * 0.36), -62)
+    group.current.rotation.y = t * 0.06
+  })
+  return (
+    <group ref={group}>
+      {Array.from({ length: 12 }, (_, i) => (
+        <mesh key={i} scale={[1, 1.2, 1]}>
+          <sphereGeometry args={[3.2, 4, 16, i * Math.PI / 6, Math.PI / 6, 0, Math.PI * 0.87]} />
+          <meshStandardMaterial color={['#FF5038', '#FFF1D2', '#FFB425', '#FFF1D2'][i % 4]} />
+        </mesh>
+      ))}
+      <mesh position={[0, -3.6, 0]}>
+        <cylinderGeometry args={[1.33, 0.68, 0.8, 16]} />
+        <meshStandardMaterial color="#D54332" />
+      </mesh>
+      {[-0.46, 0.46].map(x => (
+        <mesh key={x} position={[x, -4.55, 0]}>
+          <cylinderGeometry args={[0.05, 0.05, 1.3, 5]} />
+          <meshStandardMaterial color="#4E3326" />
+        </mesh>
+      ))}
+      <mesh position={[0, -5.45, 0]}>
+        <boxGeometry args={[1.28, 0.9, 1.28]} />
+        <meshStandardMaterial color="#B46D36" />
+      </mesh>
+    </group>
+  )
+}
+
 export default function SkyDecorations() {
   const sunGroup = useRef<THREE.Group>(null)
   const settings = useGameStore((state) => state.settings)
@@ -139,6 +175,7 @@ export default function SkyDecorations() {
 
   return (
     <group>
+      {!isNight && settings.weatherType === 'clear' && <Balloon />}
       <GradientSkyDome zenith={environment.skyZenithColor} horizon={environment.skyHorizonColor} />
 
       <group ref={sunGroup}>
@@ -162,8 +199,8 @@ export default function SkyDecorations() {
       {cloudOffsets.map((offset, index) => (
         <Cloud
           key={index}
-          offset={offset}
-          scale={index % 3 === 0 ? 1.2 : index % 3 === 1 ? 0.85 : 1.0}
+          offset={[offset[0] * 2.5, offset[1] * 0.42, offset[2] * 2.5]}
+          scale={index % 3 === 0 ? 1.8 : index % 3 === 1 ? 1.2 : 1.5}
           speed={0.045 + (index % 4) * 0.018}
           color={cloudColor}
         />

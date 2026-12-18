@@ -34,8 +34,8 @@ export interface TimeConfig {
 export const WEATHER_PRESETS: Record<WeatherType, WeatherConfig> = {
   clear: {
     fogColor: '#D6ECFA',
-    fogNear: 165,
-    fogFar: 350,
+    fogNear: 48,
+    fogFar: 182,
     skyColor: '#A9D9F4',
     skyZenithColor: '#67B5EA',
     skyHorizonColor: '#DCEFFA',
@@ -99,9 +99,9 @@ export const WEATHER_PRESETS: Record<WeatherType, WeatherConfig> = {
 export const TIME_PRESETS: Record<TimeOfDay, TimeConfig> = {
   day: {
     sunPosition: [42, 62, 28],
-    sunIntensity: 1.65,
-    sunColor: '#FFF8EA',
-    ambientIntensity: 1.05,
+    sunIntensity: 2.05,
+    sunColor: '#FFF1D7',
+    ambientIntensity: 0.86,
     ambientColor: '#F3F7FB',
     skyColor: '#A4D6F3',
     skyZenithColor: '#62B3E9',

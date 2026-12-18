@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ROAD_LINES } from '../systems/roadNetwork'
+import { ROAD_LINES, CROSSING_OFFSET, LANE_OFFSET } from '../systems/roadNetwork'
 
 export interface TrafficLightNode {
   id: string
@@ -48,19 +48,19 @@ for (const { col, row } of keyIntersections) {
     controlledLanes: [
       {
         direction: 'north',
-        stopLine: new THREE.Vector3(x - 1.3, 0, z - 3.5),
+        stopLine: new THREE.Vector3(x - LANE_OFFSET, 0, z - (CROSSING_OFFSET + 0.55)),
       },
       {
         direction: 'south',
-        stopLine: new THREE.Vector3(x + 1.3, 0, z + 3.5),
+        stopLine: new THREE.Vector3(x + LANE_OFFSET, 0, z + (CROSSING_OFFSET + 0.55)),
       },
       {
         direction: 'east',
-        stopLine: new THREE.Vector3(x + 3.5, 0, z + 1.3),
+        stopLine: new THREE.Vector3(x + (CROSSING_OFFSET + 0.55), 0, z - LANE_OFFSET),
       },
       {
         direction: 'west',
-        stopLine: new THREE.Vector3(x - 3.5, 0, z - 1.3),
+        stopLine: new THREE.Vector3(x - (CROSSING_OFFSET + 0.55), 0, z + LANE_OFFSET),
       },
     ],
   })

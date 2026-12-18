@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Camera, Fuel, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Fuel, Zap } from 'lucide-react'
 import { useGameStore } from '../../store/gameStore'
 import { sfx } from '../../systems/audio'
 
@@ -66,7 +66,6 @@ function TouchBtn({
 
 export default function MobileControls({ onKeyDown, onKeyUp }: MobileControlsProps) {
   const gameState = useGameStore((s) => s.gameState)
-  const cycleCameraMode = useGameStore((s) => s.cycleCameraMode)
   const activateNitro = useGameStore((s) => s.activateNitro)
   const nitroEnergy = useGameStore((s) => s.nitroEnergy)
   const nitroActive = useGameStore((s) => s.nitroActive)
@@ -76,7 +75,7 @@ export default function MobileControls({ onKeyDown, onKeyUp }: MobileControlsPro
   const canUseNitro = nitroEnergy >= 30 && nitroCooldown <= 0 && !nitroActive
 
   return (
-    <div className="fixed inset-x-0 bottom-4 px-4 z-30 md:hidden flex items-end justify-between pointer-events-none select-none">
+    <div className="fq-touch fixed inset-x-0 bottom-4 px-4 z-30 md:hidden flex items-end justify-between pointer-events-none select-none">
       {/* Left: Large steering buttons */}
       <div className="flex gap-3 pointer-events-auto">
         <TouchBtn
@@ -124,40 +123,23 @@ export default function MobileControls({ onKeyDown, onKeyUp }: MobileControlsPro
             <Zap size={20} strokeWidth={2.4} fill={nitroActive ? '#FFFFFF' : 'none'} />
           </button>
 
-          <button
-            type="button"
-            aria-label="Ganti Mode Kamera"
-            onClick={() => {
-              sfx.cameraSwitch()
-              cycleCameraMode()
-            }}
-            className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg active:scale-90"
-            style={{
-              background: 'rgba(255,255,255,0.9)',
-              border: '1.5px solid #85B8D1',
-              color: '#48545A',
-            }}
-          >
-            <Camera size={20} color="#5A9ABF" strokeWidth={2.4} />
-          </button>
-
-          <TouchBtn
+          {isNearSpbu && <TouchBtn
             ariaLabel="Interaksi SPBU"
             size="md"
-            bg={isNearSpbu ? '#F6D982' : 'rgba(255,255,255,0.85)'}
+            bg="#ffda64"
             color="#48545A"
             onDown={() => onKeyDown('e')}
             onUp={() => onKeyUp('e')}
           >
             <Fuel size={20} strokeWidth={2.4} />
-          </TouchBtn>
+          </TouchBtn>}
         </div>
 
         <div className="flex gap-3">
           <TouchBtn
             ariaLabel="Rem atau Mundur"
             label="Mundur"
-            bg="rgba(232,140,135,0.92)"
+            bg="rgba(184,61,77,0.95)"
             color="#FFFFFF"
             onDown={() => onKeyDown('s')}
             onUp={() => onKeyUp('s')}
@@ -167,7 +149,7 @@ export default function MobileControls({ onKeyDown, onKeyUp }: MobileControlsPro
           <TouchBtn
             ariaLabel="Gas Maju"
             label="Maju"
-            bg="rgba(168,205,187,0.95)"
+            bg="rgba(5,126,113,0.96)"
             color="#FFFFFF"
             onDown={() => onKeyDown('w')}
             onUp={() => onKeyUp('w')}

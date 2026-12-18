@@ -240,7 +240,7 @@ export default function QuestionImporter({
                 disabled={summary.validCount === 0 || importing}
                 onClick={handleImportValid}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-white text-xs font-black cursor-pointer disabled:opacity-45"
-                style={{ background: 'linear-gradient(135deg, #A8CDBB, #7BB89E)' }}
+                style={{ background: 'var(--teal)' }}
               >
                 <Sparkles size={14} />
                 {importing ? 'Menyimpan...' : `Impor ${summary.validCount} Soal Valid`}

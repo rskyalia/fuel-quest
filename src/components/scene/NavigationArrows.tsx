@@ -1,10 +1,14 @@
+import { getBlockedTrafficEdges } from '../../systems/obstacleSystem'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGameStore } from '../../store/gameStore'
 import { DESTINATIONS } from '../../data/missions'
 import { findPath, getNearestNodeId } from '../../systems/roadNetwork'
+
 import { carPositionRef } from '../../systems/vehicleState'
+
+const closedRoads = getBlockedTrafficEdges()
 
 const RIBBON_Y = 0.062
 const CHEVRON_Y = 0.07
@@ -195,7 +199,7 @@ export default function NavigationArrows() {
       return { smoothPoints: [], cumDist: [], totalLen: 0, ribbonGeo: new THREE.BufferGeometry() }
     }
     const goalId = getNearestNodeId(destination.position)
-    const raw = findPath(playerNodeId, goalId)
+    const raw = findPath(playerNodeId, goalId, closedRoads)
     if (raw.length < 2) {
       return { smoothPoints: [], cumDist: [], totalLen: 0, ribbonGeo: new THREE.BufferGeometry() }
     }

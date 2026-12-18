@@ -1,3 +1,4 @@
+import { openGameDB } from './gameDatabase'
 import type { Question, QuestionSource } from '../types'
 import { QUESTIONS as DEFAULT_QUESTIONS } from '../data/questions'
 
@@ -14,27 +15,11 @@ export interface QuestionRepository {
   clear(): Promise<void>
 }
 
-const DB_NAME = 'fuel-quest-db'
-const DB_VERSION = 1
 const STORE_NAME = 'custom_questions'
 const FALLBACK_STORAGE_KEY = 'fuel-quest-custom-questions'
 
 function hasIndexedDB(): boolean {
   return typeof indexedDB !== 'undefined'
-}
-
-function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
-    req.onupgradeneeded = () => {
-      const db = req.result
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id' })
-      }
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error ?? new Error('Gagal membuka IndexedDB'))
-  })
 }
 
 // Memory fallback for SSR / Vitest
@@ -70,12 +55,18 @@ export class IndexedDBQuestionRepository implements QuestionRepository {
   async getAll(): Promise<Question[]> {
     if (!hasIndexedDB()) return readFallback()
     try {
-      const db = await openDB()
+      const db = await openGameDB()
       return await new Promise<Question[]>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly')
+        db.close()
         const store = tx.objectStore(STORE_NAME)
         const req = store.getAll()
-        req.onsuccess = () => resolve((req.result as Question[]) ?? [])
+        req.onsuccess = () => {
+          // Older builds saved edits to localStorage when analytics upgraded the DB.
+          const merged = new Map<string, Question>()
+          for (const q of [...req.result, ...readFallback()]) merged.set(q.id, q)
+          resolve([...merged.values()])
+        }
         req.onerror = () => reject(req.error ?? new Error('Gagal membaca soal kustom'))
       })
     } catch {
@@ -89,15 +80,20 @@ export class IndexedDBQuestionRepository implements QuestionRepository {
       return
     }
     try {
-      const db = await openDB()
+      const db = await openGameDB()
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite')
+        db.close()
         const store = tx.objectStore(STORE_NAME)
         store.clear()
         for (const q of questions) {
           store.put(q)
         }
-        tx.oncomplete = () => resolve()
+        tx.oncomplete = () => {
+          memoryFallback = []
+          try { localStorage.removeItem(FALLBACK_STORAGE_KEY) } catch { /* storage disabled */ }
+          resolve()
+        }
         tx.onerror = () => reject(tx.error ?? new Error('Gagal menyimpan soal kustom'))
       })
     } catch {
@@ -132,12 +128,17 @@ export class IndexedDBQuestionRepository implements QuestionRepository {
       return
     }
     try {
-      const db = await openDB()
+      const db = await openGameDB()
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite')
+        db.close()
         const store = tx.objectStore(STORE_NAME)
         store.clear()
-        tx.oncomplete = () => resolve()
+        tx.oncomplete = () => {
+          memoryFallback = []
+          try { localStorage.removeItem(FALLBACK_STORAGE_KEY) } catch { /* storage disabled */ }
+          resolve()
+        }
         tx.onerror = () => reject(tx.error ?? new Error('Gagal menghapus bank soal kustom'))
       })
     } catch {
@@ -161,7 +162,7 @@ export function selectQuestionPool(
   }
   if (source === 'both') {
     return customQuestions.length > 0
-      ? [...DEFAULT_QUESTIONS, ...customQuestions]
+      ? [...customQuestions, ...DEFAULT_QUESTIONS]
       : DEFAULT_QUESTIONS
   }
   return DEFAULT_QUESTIONS

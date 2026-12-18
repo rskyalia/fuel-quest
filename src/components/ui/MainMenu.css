@@ -1,0 +1,101 @@
+.fq-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(22px,5vh,62px) 6vw;
+  gap: 32px;
+  background: linear-gradient(90deg, #081e35f7, #0a243edb 22%, #12274555 46%, transparent 69%),
+    linear-gradient(0deg,#091d35a6, transparent 23%);
+  color: #fff;
+  font-family: Nunito, system-ui, sans-serif;
+}
+.fq-start {
+  width: min(365px,38vw);
+  margin-block: auto;
+  display: grid;
+  gap: clamp(8px,1.3vh,15px);
+}
+.fq-start header { width: fit-content; margin-bottom: clamp(4px,2vh,22px) }
+.fq-start h1 {
+  width: fit-content;
+  font: 1000 clamp(54px,min(8.2vw,11vh),112px)/.84 "Arial Black", Nunito, sans-serif;
+  letter-spacing: -.055em;
+  transform: skew(-11deg) rotate(-3deg);
+  margin-left: .08em;
+  color: #ffcf44;
+  text-shadow: 0 .045em #e67b24, 0 .09em #08203b, .035em .11em #08203b;
+  -webkit-text-stroke: .012em currentColor;
+}
+.fq-start h1 span { display: block; color: white; text-shadow: 0 .045em #9cd0e3, 0 .09em #08203b }
+.fq-start h1 span::after {
+  content: '';
+  display: inline-block;
+  width: .48em;
+  height: .14em;
+  background: #5ce9d9;
+  box-shadow: -.10em .20em #5ce9d9, -.20em .40em #5ce9d9;
+  margin: 0 0 .49em .28em;
+}
+.fq-start header p { text-transform: uppercase; font-size: clamp(10px,1.5vh,14px); font-weight: 900; letter-spacing: .22em; margin-top: 1.65em; color: #dbf7ff }
+.fq-stats,.fq-menu button,.fq-location,.fq-menu nav { display: flex; align-items: center }
+.fq-stats { gap: 10px; font-size: 14px; color: #d4e9f3; font-weight: 800; margin-bottom: 3px }
+.fq-stats i { width: 4px; height: 4px; background: #81a8bd; border-radius: 50% }
+.fq-menu button {
+  cursor: pointer;
+  gap: 14px;
+  background: #102f4de6;
+  border: 1px solid #bfeaff38;
+  border-radius: 15px;
+  padding: clamp(10px,1.6vh,17px) 20px;
+  font-size: clamp(15px,2vh,19px);
+  font-weight: 800;
+  transition: transform .18s, background .18s;
+}
+.fq-menu svg { flex-shrink: 0; stroke-width: 2.4 }
+.fq-menu button svg:first-child,.fq-stats svg,.fq-location svg { color: #62ebd8 }
+.fq-start button svg:last-child { margin-left: auto; width: 18px; opacity: .7 }
+.fq-menu button:hover { transform: translateY(-2px); background: #175272 }
+.fq-menu button:focus-visible { outline: 3px solid white; outline-offset: 4px }
+.fq-menu .fq-play {
+  background: linear-gradient(#ffe275,#ffc137);
+  color: #152c45;
+  border-color: #ffeaa2;
+  font-weight: 1000;
+  font-size: clamp(17px,2.5vh,23px);
+  box-shadow: 0 5px #d8761b, 0 10px 24px #04132555;
+  margin-bottom: 7px;
+}
+.fq-menu .fq-play svg:first-child { color: inherit }
+.fq-menu .fq-play:hover { background: #ffdf68 }
+.fq-menu button:active { transform: translateY(2px) }
+.fq-menu nav,.fq-location { border: 1px solid #ffffff40; background: #091f36eb; border-radius: 18px; padding: 5px }
+.fq-menu nav button { background: transparent; border: 0; padding: 11px 18px; font-size: 14px; gap: 9px }
+.fq-menu nav svg { width: 20px }
+.fq-location { position: absolute; right: 4vw; top: 5vh; padding: 9px 16px; gap: 8px; font-size: 12px; font-weight: 900; letter-spacing: .16em }
+@media(max-width: 720px) {
+  .fq-menu { background: linear-gradient(0deg,#061c33 0%,#112e49cf 44%,#071f3726 88%); padding: 26px 6vw; gap: 18px }
+  .fq-start { width: min(100%,365px); align-self: center; margin: auto 0 0 }
+  .fq-start header { margin-bottom: clamp(15px,12vh,140px) }
+  .fq-start h1 { font-size: clamp(52px,15vw,76px) }
+  .fq-start header p { text-shadow: 0 2px 3px #08203b; font-size: 10px }
+  .fq-menu nav { width: min(100%,365px); align-self: center }
+  .fq-menu nav button { flex: 1; flex-direction: column; font-size: 11px; padding: 6px 2px; gap: 4px }
+  .fq-location { display: none }
+}
+@media(max-height: 620px) and (min-aspect-ratio: 4/3) {
+  .fq-menu { padding: 14px 5vw; gap: 12px }
+  .fq-start { width: min(340px,49vw); align-self: flex-start; gap: 6px; margin: auto 0 }
+  .fq-start header { margin: 0 }
+  .fq-start header p { display: none }
+  .fq-start h1 { font-size: 36px; line-height: 1.3 }
+  .fq-start h1 span { display: inline }
+  .fq-start h1 span::after { display: none }
+  .fq-menu button { padding: 6px 13px; font-size: 14px }
+  .fq-menu nav { position:absolute; right:4vw; bottom:5vh; width:auto; flex-direction:column; align-items: stretch }
+  .fq-menu nav button { flex-direction: row; font-size: 12px }
+}
+@media(prefers-reduced-motion:reduce) { .fq-menu button { transition: none } }

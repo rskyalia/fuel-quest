@@ -1,0 +1,98 @@
+.fq-hud {
+  --edge: clamp(12px, 1.6vw, 22px);
+  --gold: #ffda64;
+  --mint: #68efcf;
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+  user-select: none;
+  font: 800 13px/1.25 Nunito, system-ui, sans-serif;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.hud-glass { background: #0b233ae6; border: 1px solid #cceaff44; box-shadow: 0 3px 12px #0c203526; border-radius: 14px; backdrop-filter: blur(6px) }
+.fq-hud svg { flex: none; width: 17px; height: 17px; stroke-width: 2.4 }
+.fq-hud button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 40px; min-height: 40px; cursor: pointer; pointer-events: auto; border-radius: 12px }
+.fq-hud button:hover { color: var(--mint); background-color: #123957 }
+.hud-meters,.hud-tools,.hud-mission,.hud-shortcuts,.hud-notice { position: absolute }
+.hud-meters { top: var(--edge); left: var(--edge); padding: 10px 13px; display: grid; gap: 7px }
+.hud-meters > div { --meter: var(--mint); display: grid; align-items: center; gap: 7px; grid-template-columns: 17px 43px 75px 36px; font-size: 12px }
+.hud-meters .nitro { --meter: #7bcaff }
+.hud-meters :is(.boost,.low) { --meter: var(--gold) }
+.hud-meters .critical { --meter: #ff9182 }
+.hud-meters i { background: #496175; overflow: hidden; height: 6px; border-radius: 10px }
+.hud-meters b { display: block; background: var(--meter); height: 100%; border-radius: inherit }
+.hud-meters strong { text-align: right; font-weight: 900 }
+.hud-meters :is(svg,strong) { color: var(--meter) }
+.hud-meters small { color: var(--gold); font-size: 12px }
+.hud-tools { right: var(--edge); top: var(--edge); display: flex; gap: 9px; align-items: center }
+.hud-score,.hud-actions { display: flex; align-items: center }
+.hud-score { gap: 7px; padding: 0 13px; min-height: 44px }
+.hud-score svg { color: var(--gold) }
+.hud-score svg + svg { margin-left: 7px }
+.hud-actions { padding: 2px }
+.hud-actions button:first-child { padding-inline: 10px }
+.hud-actions button:last-child { color: var(--gold) }
+.hud-mission { bottom: var(--edge); left: var(--edge); width: min(312px,37vw); display: flex; flex-direction: column-reverse }
+.hud-mission button { text-align: left; padding: 10px 13px; gap: 12px; width: 100% }
+.hud-mission button svg:first-child { color: var(--mint); width: 21px; height: 21px }
+.hud-mission button svg:last-child { width: 14px; transform: rotate(180deg) }
+.hud-mission button[aria-expanded=true] svg:last-child { transform: none }
+.hud-mission span { flex: 1; min-width: 0 }
+.hud-mission strong { font-weight: 950; font-size: 15px; display: block; line-height: 1.28; overflow-wrap: anywhere }
+.hud-mission small { display: block; color: var(--mint); font-weight: 900; text-transform: uppercase; font-size: 11px; letter-spacing: .08em }
+.hud-mission b { color: var(--gold); font-weight: 950; white-space: nowrap }
+.hud-description { padding: 13px 14px 0; font-weight: 650; line-height: 1.45 }
+.hud-description progress { width: 100%; display: block; height: 8px; accent-color: var(--mint); margin-top: 7px }
+.hud-shortcuts { bottom: var(--edge); right: var(--edge) }
+.hud-shortcuts > div:last-child { display: flex; gap: 8px; justify-content: end }
+.hud-shortcuts kbd { background: #ffffff29; padding: 3px 6px; border-radius: 5px; font: inherit }
+.hud-shortcuts .hud-fuel { padding: 0 12px; color: #142f48; background: var(--gold) }
+.hud-keylist { padding: 10px 14px; margin-bottom: 10px }
+.hud-keylist p { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-block: 5px }
+.hud-notice { top: calc(var(--edge) + 54px); right: var(--edge); padding: 7px 12px; max-width: min(34vw, 280px); font-size: 12px }
+.hud-notice.warning { color: var(--gold) }
+.hud-notice.reward { color: var(--mint) }
+@media(max-width: 820px), (pointer: coarse) {
+  .fq-hud { --edge: 9px }
+  .hud-tools { flex-direction: column-reverse; gap: 5px; align-items: flex-end }
+  .hud-actions button span,.hud-meters span { display: none }
+  .hud-actions button:first-child { padding: 0 }
+  .hud-meters { padding: 8px 10px; gap: 6px }
+  .hud-meters > div { grid-template-columns: 17px 60px 34px }
+  .hud-score { min-height: 30px; font-size: 11px; padding-inline: 9px; gap: 5px }
+  .hud-score svg { width: 14px; height: 14px }
+  .hud-mission { top: calc(var(--edge) + 85px); bottom: auto; width: min(215px,64vw); flex-direction: column }
+  .hud-mission button { gap: 6px; padding: 8px 9px }
+  .hud-mission button svg:first-child { width: 15px }
+  .hud-mission button svg:last-child { transform: none }
+  .hud-mission button[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+  .hud-mission small { font-size: 10px }
+  .hud-mission strong { font-size: 13px }
+  .hud-description { padding: 0 10px 10px; font-size: 12px }
+  .hud-notice { top: auto; bottom: 165px; font-size: 11px; max-width: 43vw }
+}
+@media(max-width:767px), (pointer:coarse) {
+  .hud-shortcuts { display: none }
+  .fq-touch { display: flex; padding-inline: 10px; bottom: max(10px,env(safe-area-inset-bottom)) }
+  .fq-touch .w-16 { width: clamp(48px,16vw,64px); height: clamp(48px,16vw,64px) }
+  .fq-touch .w-12 { width: 44px; height: 44px }
+}
+@media(max-height:510px) {
+  .hud-meters { padding-block: 6px; gap: 4px }
+  .hud-mission { top: 82px; width: min(230px,36vw); bottom: auto; flex-direction: column }
+  .hud-notice { top: 95px; bottom: auto; max-width: 28vw }
+}
+
+:is(.fq-hud,.fq-panel) progress { appearance: none; border: 0; border-radius: 12px; overflow: hidden; background: #dfeaf1 }
+:is(.fq-hud,.fq-panel) progress::-webkit-progress-bar { background: #dfeaf1 }
+:is(.fq-hud,.fq-panel) progress::-webkit-progress-value { background: #0c9389; border-radius: 12px }
+:is(.fq-hud,.fq-panel) progress::-moz-progress-bar { background: #0c9389; border-radius: 12px }
+.hud-description progress::-webkit-progress-bar { background: #46607a }
+.hud-description progress::-webkit-progress-value { background: var(--mint) }
+@media(max-width: 820px) {
+  .fq-achievement { width: max-content; max-width: 90vw; top: auto; bottom: 16px }
+  .fq-hud ~ .fq-achievement { right: 9px; bottom: 154px; left: auto; translate: none }
+  .fq-hud ~ .fq-achievement > div { font-size: 11px; max-width: 180px }
+}

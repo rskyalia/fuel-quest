@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import {
-  ArrowLeft,
-  BookOpen,
+  FileSpreadsheet,
   Search,
   Trash2,
   Edit3,
@@ -18,9 +17,10 @@ import {
   type Subject,
 } from '../../types'
 import { useGameStore } from '../../store/gameStore'
-import { questionRepository } from '../../systems/questionStorage'
+import { questionRepository, selectQuestionPool } from '../../systems/questionStorage'
 import { exportQuestionsToCsv, exportQuestionsToXlsx } from '../../systems/questionImport'
 import { sfx } from '../../systems/audio'
+import MenuPanel, { Segments } from './MenuPanel'
 import QuestionImporter from './QuestionImporter'
 
 interface QuestionManagerProps {
@@ -149,114 +149,22 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 50,
-        display: 'flex',
-        flexDirection: 'column',
-        background: 'rgba(190,215,230,0.65)',
-        backdropFilter: 'blur(12px)',
-        fontFamily: 'Nunito, sans-serif',
-      }}
-    >
-      <div
-        className="animate-scaleIn"
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          margin: '16px',
-          background: '#fff',
-          borderRadius: 20,
-          boxShadow: '0 20px 60px rgba(0,0,0,0.12)',
-          border: '1px solid rgba(221,226,224,0.7)',
-          overflow: 'hidden',
-          minHeight: 0,
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            padding: '16px 24px',
-            background: '#F4F9F6',
-            borderBottom: '1px solid rgba(221,226,224,0.7)',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                sfx.click()
-                onClose()
-              }}
-              aria-label="Kembali ke Menu Utama"
-              className="w-10 h-10 rounded-xl bg-white border border-[#DDE2E0] flex items-center justify-center text-[#48545A] hover:bg-[#F4F5F3] cursor-pointer"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div>
-              <h1 className="font-black text-lg sm:text-xl text-[#48545A] flex items-center gap-2">
-                <BookOpen size={20} color="#7BB89E" /> Kelola Bank Soal
-              </h1>
-              <p className="text-sm text-[#7A9099] font-semibold">
-                Impor soal Excel/CSV untuk dipakai saat mengisi bensin di SPBU.
-              </p>
-            </div>
-          </div>
-
-          {/* Mode tabs */}
-          <div className="flex items-center gap-2 bg-white p-1 rounded-xl border border-[#DDE2E0]">
-            <button
-              type="button"
-              onClick={() => setTab('bank')}
-              className="px-3.5 py-1.5 rounded-lg text-sm font-extrabold cursor-pointer transition-colors"
-              style={{
-                background: tab === 'bank' ? '#A8CDBB' : 'transparent',
-                color: tab === 'bank' ? '#FFFFFF' : '#48545A',
-              }}
-            >
-              Daftar Soal ({customQuestions.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('import')}
-              className="px-3.5 py-1.5 rounded-lg text-sm font-extrabold cursor-pointer transition-colors"
-              style={{
-                background: tab === 'import' ? '#A8CDBB' : 'transparent',
-                color: tab === 'import' ? '#FFFFFF' : '#48545A',
-              }}
-            >
-              Impor Excel / CSV
-            </button>
-          </div>
-        </div>
-
-        <div className="px-6 pt-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-black text-[#48545A]">Soal yang muncul di game:</span>
-            {([['default', 'Bawaan game'], ['custom', 'Buatan saya'], ['both', 'Gabungan']] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={questionSource === value}
-                onClick={() => updateSettings({ questionSource: value })}
-                className={`px-4 py-2 rounded-xl border-2 text-sm font-black cursor-pointer ${questionSource === value ? 'bg-[#2F855A] border-[#2F855A] text-white' : 'bg-white border-[#DDE2E0] text-[#48545A]'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 text-sm font-semibold text-[#7A9099]">
-            Jika ada minimal 4 soal Mudah kelas 1 sampai 3, hanya soal itu yang dipakai.
-          </p>
-        </div>
+    <MenuPanel title="Bank Soal" icon={FileSpreadsheet} variant="bank-panel" onClose={onClose}
+      subtitle="Kelola soal untuk misi perjalanan dan kuis di SPBU.">
+      <div className="bank-layout">
+        <section className="panel-card bank-source">
+          <div><h3>Sumber soal</h3>
+          <p>
+            {selectQuestionPool(questionSource, customQuestions).length} misi · Satu misi untuk setiap soal.
+            {questionSource === 'both' && customQuestions.length > 0 && ' Soal buatan saya dimainkan lebih dulu.'}
+            {questionSource === 'custom' && !customQuestions.length && ' Bank soal masih kosong. Game memakai soal bawaan.'}
+            {questionSource === 'default' && customQuestions.length > 0 && ' Pilih Buatan saya atau Gabungan untuk memainkan soal impor.'}
+          </p></div>
+          <Segments label="Sumber soal" value={questionSource} onChange={questionSource => updateSettings({ questionSource })}
+            options={[['default', 'Bawaan'], ['custom', 'Buatan saya'], ['both', 'Gabungan']]} />
+        </section>
+        <Segments label="Kelola soal" value={tab} onChange={value => setTab(value)}
+          options={[[ 'bank', 'Daftar Soal (' + customQuestions.length + ')' ], ['import', 'Impor Excel / CSV']]} />
 
         {/* Status banner */}
         {statusBanner && (
@@ -274,7 +182,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4" style={{ padding: '20px max(24px, calc((100% - 960px) / 2))' }}>
+        <div className="space-y-4">
           {tab === 'import' ? (
             <QuestionImporter
               existingQuestions={customQuestions}
@@ -283,15 +191,15 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
           ) : (
             <>
               {/* Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
-                  <div className="relative flex-1 min-w-[180px]">
+              <div className="bank-toolbar">
+                <div className="bank-filters">
+                  <div className="relative">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9AABAF]" />
                     <input
-                      type="search"
+                      type="search" aria-label="Cari pertanyaan atau ID"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Cari pertanyaan atau kode ID..."
+                      placeholder="Cari soal atau ID"
                       className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#DDE2E0] bg-[#FAFBFB] text-sm font-semibold text-[#48545A]"
                     />
                   </div>
@@ -321,12 +229,12 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                   </select>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="bank-actions">
                   <button
                     type="button"
                     onClick={startCreate}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-sm font-black cursor-pointer"
-                    style={{ background: 'linear-gradient(135deg, #A8CDBB, #7BB89E)' }}
+                    style={{ background: 'var(--teal)' }}
                   >
                     <Plus size={14} /> Tambah Soal
                   </button>
@@ -397,7 +305,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     </h2>
                     <button
                       type="button"
-                      onClick={() => setEditing(null)}
+                      onClick={() => setEditing(null)} aria-label="Tutup editor"
                       className="text-[#7A9099] cursor-pointer"
                     >
                       <X size={16} />
@@ -409,7 +317,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    
+
                     <label className="text-sm font-bold text-[#48545A]">
                       Mata Pelajaran
                       <select
@@ -493,7 +401,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    
+
                     <label className="text-sm font-bold text-[#48545A] sm:col-span-3">
                       Penjelasan (Opsional)
                       <input
@@ -504,7 +412,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     </label>
                   </div>
 
-                  <div className="flex justify-end gap-2">
+                  <div className="flex flex-wrap justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => setEditing(null)}
@@ -523,7 +431,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     )}
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#A8CDBB] text-white text-sm font-black cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#087c75] text-white text-sm font-black cursor-pointer"
                     >
                       <Check size={14} /> Simpan Soal
                     </button>
@@ -533,9 +441,9 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
 
               {/* Question cards / list */}
               {customQuestions.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#A8CDBB] bg-[#FAFDFB] p-8 text-center">
+                <div className="rounded-2xl border border-dashed border-[#A8CDBB] bg-white p-6 text-center">
                   <p className="font-black text-base text-[#48545A]">
-                    Belum Ada Soal Kustom Tersimpan
+                    Belum ada soal buatan sendiri
                   </p>
                   <p className="text-sm text-[#7A9099] mt-1 max-w-md mx-auto">
                     Klik tab <strong>Impor Excel / CSV</strong> untuk mengunggah daftar soal dari spreadsheet, atau klik <strong>Tambah Soal</strong> untuk membuat soal satu per satu.
@@ -544,7 +452,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                     type="button"
                     onClick={() => setTab('import')}
                     className="mt-4 px-5 py-2.5 rounded-xl text-white text-sm font-black cursor-pointer"
-                    style={{ background: 'linear-gradient(135deg, #A8CDBB, #7BB89E)' }}
+                    style={{ background: 'var(--teal)' }}
                   >
                     Buka Impor Excel / CSV
                   </button>
@@ -558,7 +466,7 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                   {filteredQuestions.map((q) => (
                     <div
                       key={q.id}
-                      className="rounded-2xl border border-[#DDE2E0] bg-white p-4 flex flex-col justify-between gap-3 hover:border-[#A8CDBB] transition-colors"
+                      className="bank-question panel-card"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-2">
@@ -570,10 +478,10 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                               Kelas {q.grade}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-[#F4F5F3] text-[#7A9099] text-xs font-bold">
-                              {q.difficulty}
+                              {{ easy: 'Mudah', medium: 'Sedang', hard: 'Sulit' }[q.difficulty]}
                             </span>
                           </div>
-                          <span className="text-[10px] font-bold text-[#9AABAF]">{q.id}</span>
+                          <span className="bank-id" title={q.id}>{q.id}</span>
                         </div>
 
                         <p className="font-black text-sm text-[#48545A] leading-snug mb-2">
@@ -588,12 +496,12 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
                                 key={idx}
                                 className="px-2.5 py-1 rounded-lg border text-xs font-semibold"
                                 style={{
-                                  background: isCorrect ? 'rgba(168,205,187,0.2)' : '#FAFBFB',
+                                  background: isCorrect ? '#d9f8ef' : '#f4f7fa',
                                   borderColor: isCorrect ? '#A8CDBB' : '#ECEFEF',
                                   color: '#48545A',
                                 }}
                               >
-                                <strong>{String.fromCharCode(65 + idx)}.</strong> {opt}
+                                <strong>{String.fromCharCode(65 + idx)}.</strong> {opt} {isCorrect && <Check aria-label="Jawaban benar" className="inline text-teal-700" size={14} />}
                               </div>
                             )
                           })}
@@ -631,6 +539,6 @@ export default function QuestionManager({ onClose }: QuestionManagerProps) {
           )}
         </div>
       </div>
-    </div>
+    </MenuPanel>
   )
 }

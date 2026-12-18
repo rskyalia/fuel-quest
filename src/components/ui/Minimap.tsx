@@ -1,6 +1,7 @@
+import { getBlockedTrafficEdges } from '../../systems/obstacleSystem'
 import React, { useEffect, useRef } from 'react'
 import { useGameStore } from '../../store/gameStore'
-import { DESTINATIONS } from '../../data/missions'
+import { DESTINATIONS, missionForDestination } from '../../data/missions'
 import { GAS_STATIONS } from '../../data/cityLayout'
 import {
   CURVED_ROADS,
@@ -10,11 +11,14 @@ import {
   findPath,
   getNearestNodeId,
 } from '../../systems/roadNetwork'
+
 import {
   carPositionRef,
   carRotationRef,
   npcVehiclesRef,
 } from '../../systems/vehicleState'
+
+const closedRoads = getBlockedTrafficEdges()
 
 const MAP_SIZE = 148 // logical canvas px
 
@@ -145,7 +149,7 @@ export default function Minimap() {
       if (activeMission) {
         const dest = DESTINATIONS.find((d) => d.id === activeMission.destinationId)
         if (dest) {
-          const path = findPath(getNearestNodeId(car), getNearestNodeId(dest.position))
+          const path = findPath(getNearestNodeId(car), getNearestNodeId(dest.position), closedRoads)
           if (path.length >= 2) {
             ctx.strokeStyle = '#E88C87'
             ctx.lineWidth = 1.6
@@ -167,8 +171,8 @@ export default function Minimap() {
 
       // Destinations
       for (const dest of DESTINATIONS) {
-        const mission = missions.find((m) => m.destinationId === dest.id)
-        if (mission?.completed) continue
+        const mission = missionForDestination(missions, dest.id)
+        if (!mission || mission.completed) continue
 
         const [dx, dz] = worldToMap(dest.position.x, dest.position.z)
         const color = DEST_COLORS[dest.id] ?? '#E88C87'

@@ -1,6 +1,7 @@
 import React, { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { CROSSING_OFFSET } from '../../systems/roadNetwork'
 import { TRAFFIC_LIGHTS } from '../../data/trafficLightLayout'
 import {
   trafficLightStates,
@@ -84,29 +85,31 @@ function TrafficLightPole({
   stateIndex: number
 }) {
   return (
-    <group position={[x + 2.9, 0, z + 2.9]}>
+    <group position={[x + CROSSING_OFFSET + 0.62, 0, z + CROSSING_OFFSET + 0.62]}>
       {/* Vertical pole */}
       <mesh position={[0, 2.1, 0]} geometry={poleGeo} material={poleMat} castShadow />
 
       {/* Horizontal arm pointing west (for N/S traffic) */}
-      <group position={[0, 4.1, 0]} rotation={[0, 0, Math.PI / 2]}>
+      <group position={[-1.1, 4.1, 0]} rotation={[0, 0, Math.PI / 2]}>
         <mesh position={[0, 0, 0]} geometry={armGeo} material={poleMat} />
       </group>
       {/* Head for N/S traffic (faces south — looking at northbound) */}
       <LightHead
-        position={[-1.1, 4.1, 0]}
+        position={[-2.2, 4.1, 0]}
         rotation={[0, 0, 0]}
         stateIndex={stateIndex}
         direction="north"
       />
 
+      <LightHead position={[-2.2, 4.1, -0.38]} rotation={[0, Math.PI, 0]} stateIndex={stateIndex} direction="south" />
+      <LightHead position={[-0.38, 3.6, -2.2]} rotation={[0, -Math.PI / 2, 0]} stateIndex={stateIndex} direction="west" />
       {/* Horizontal arm pointing south (for E/W traffic) */}
-      <group position={[0, 3.6, 0]} rotation={[0, 0, Math.PI / 2]}>
+      <group position={[0, 3.6, -1.1]} rotation={[Math.PI / 2, 0, 0]}>
         <mesh position={[0, 0, 0]} geometry={armGeo} material={poleMat} />
       </group>
       {/* Head for E/W traffic (faces east — looking at westbound) */}
       <LightHead
-        position={[0, 3.6, -1.1]}
+        position={[0, 3.6, -2.2]}
         rotation={[0, Math.PI / 2, 0]}
         stateIndex={stateIndex}
         direction="east"
@@ -118,7 +121,7 @@ function TrafficLightPole({
 /** Main component: renders all traffic lights and drives the timer */
 export default function TrafficLights() {
   const gameState = useGameStore((s) => s.gameState)
-  const isActive  = gameState === 'PLAYING' || gameState === 'APPROACHING_STATION'
+  const isActive = gameState === 'MAIN_MENU' || gameState === 'PLAYING' || gameState === 'APPROACHING_STATION'
 
   useFrame((_, rawDelta) => {
     if (!isActive) return

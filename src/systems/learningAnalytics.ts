@@ -1,3 +1,4 @@
+import { ATTEMPTS_STORE, openGameDB } from './gameDatabase'
 import type { Subject, Difficulty } from '../types'
 
 // ── Data model ────────────────────────────────────────────────────────────────
@@ -38,34 +39,6 @@ export interface LearningStats {
 }
 
 // ── IndexedDB persistence ────────────────────────────────────────────────────
-const DB_NAME = 'fuel-quest-db'
-const DB_VERSION = 2
-const ATTEMPTS_STORE = 'question_attempts'
-
-function openAnalyticsDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB not available'))
-      return
-    }
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
-    req.onupgradeneeded = () => {
-      const db = req.result
-      if (!db.objectStoreNames.contains('custom_questions')) {
-        db.createObjectStore('custom_questions', { keyPath: 'id' })
-      }
-      if (!db.objectStoreNames.contains(ATTEMPTS_STORE)) {
-        const store = db.createObjectStore(ATTEMPTS_STORE, { keyPath: 'id' })
-        store.createIndex('subject', 'subject', { unique: false })
-        store.createIndex('timestamp', 'timestamp', { unique: false })
-        store.createIndex('isCorrect', 'isCorrect', { unique: false })
-      }
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error ?? new Error('Failed to open DB'))
-  })
-}
-
 // In-memory fallback if IndexedDB unavailable
 let memAttempts: QuestionAttempt[] = []
 
@@ -98,9 +71,10 @@ export async function saveAttempt(attempt: QuestionAttempt): Promise<void> {
     return
   }
   try {
-    const db = await openAnalyticsDB()
+    const db = await openGameDB()
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(ATTEMPTS_STORE, 'readwrite')
+      db.close()
       tx.objectStore(ATTEMPTS_STORE).put(attempt)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
@@ -117,10 +91,11 @@ export async function getAllAttempts(): Promise<QuestionAttempt[]> {
     return memAttempts
   }
   try {
-    const db = await openAnalyticsDB()
+    const db = await openGameDB()
     return await new Promise<QuestionAttempt[]>((resolve, reject) => {
       const tx = db.transaction(ATTEMPTS_STORE, 'readonly')
-      const req = tx.objectStore(ATTEMPTS_STORE).getAll()
+      db.close()
+      const req = tx.objectStore(ATTEMPTS_STORE).index('timestamp').getAll()
       req.onsuccess = () => resolve((req.result as QuestionAttempt[]) ?? [])
       req.onerror = () => reject(req.error)
     })
@@ -137,9 +112,10 @@ export async function clearAllAttempts(): Promise<void> {
   }
   if (typeof indexedDB === 'undefined') return
   try {
-    const db = await openAnalyticsDB()
+    const db = await openGameDB()
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(ATTEMPTS_STORE, 'readwrite')
+      db.close()
       tx.objectStore(ATTEMPTS_STORE).clear()
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)

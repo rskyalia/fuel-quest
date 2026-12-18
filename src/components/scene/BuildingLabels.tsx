@@ -7,7 +7,7 @@ import {
   Fuel, ShoppingBag, Trees, Trophy, Shield, Mail,
 } from 'lucide-react'
 import type { FC, SVGProps } from 'react'
-import { BUILDING_LABELS } from '../../data/missions'
+import { BUILDING_LABELS, missionForDestination } from '../../data/missions'
 import { useGameStore } from '../../store/gameStore'
 import { carPositionRef } from '../../systems/vehicleState'
 
@@ -143,7 +143,7 @@ export default function BuildingLabels() {
   return (
     <group>
       {BUILDING_LABELS.map((label) => {
-        const mission = missions.find((m) => m.destinationId === label.id.replace('-label', ''))
+        const mission = missionForDestination(missions, label.id.replace('-label', ''))
         const isActive = Boolean(mission?.active && !mission?.completed)
         const isCompleted = mission?.completed ?? false
 

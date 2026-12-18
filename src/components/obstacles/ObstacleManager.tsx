@@ -1,4 +1,7 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import { useGLTF } from '@react-three/drei'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import type { CrossingPedestrian } from '../../types'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGameStore } from '../../store/gameStore'
@@ -10,21 +13,30 @@ import {
 import { crossingPedestriansRef } from '../../systems/vehicleState'
 import Obstacle from './Obstacle'
 
-const legGeo = new THREE.BoxGeometry(0.1, 0.42, 0.1)
-const bodyGeo = new THREE.BoxGeometry(0.26, 0.38, 0.18)
-const headGeo = new THREE.SphereGeometry(0.14, 8, 7)
+const MODELS = ['female-a', 'male-c', 'female-f', 'male-e', 'worker', 'male-b']
 
-const darkMat = new THREE.MeshStandardMaterial({ color: '#48545A', roughness: 0.7 })
-const headMat = new THREE.MeshStandardMaterial({ color: '#F5CFA0', roughness: 0.8 })
-const coatMatCache = new Map<string, THREE.MeshStandardMaterial>()
+function Walker({ person, model }: { person: CrossingPedestrian; model: string }) {
+  const { scene, animations } = useGLTF('/character/character-' + model + '.glb')
+  const actor = useMemo(() => {
+    const body = clone(scene)
+    body.traverse(node => { if (node instanceof THREE.Mesh) node.castShadow = true })
+    const mixer = new THREE.AnimationMixer(body)
+    const action = (name: string) => mixer.clipAction(THREE.AnimationClip.findByName(animations, name)!).play()
+    const idle = action('idle')
+    const walk = action('walk')
+    walk.timeScale = person.speed / 1.35
+    return { body, mixer, idle, walk }
+  }, [scene, animations, person])
 
-function getCoatMat(color: string): THREE.MeshStandardMaterial {
-  let m = coatMatCache.get(color)
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 0.75 })
-    coatMatCache.set(color, m)
-  }
-  return m
+  useFrame((_, dt) => {
+    const state = useGameStore.getState().gameState
+    if (state !== 'MAIN_MENU' && state !== 'PLAYING' && state !== 'APPROACHING_STATION') return
+    actor.walk.weight = THREE.MathUtils.damp(actor.walk.weight, person.walking ? 1 : 0, 14, dt)
+    actor.idle.weight = 1 - actor.walk.weight
+    actor.mixer.update(Math.min(dt, 0.05))
+  })
+
+  return <primitive object={actor.body} scale={1.85} />
 }
 
 export default function ObstacleManager() {
@@ -41,16 +53,16 @@ export default function ObstacleManager() {
     }
   }, [pedestrians, runId])
 
-  useFrame(({ clock }) => {
-    if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return
-    const t = clock.getElapsedTime()
-    stepCrossingPedestrians(pedestrians, t)
+  useFrame((_, delta) => {
+    if (gameState !== 'MAIN_MENU' && gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return
+    stepCrossingPedestrians(pedestrians, Math.min(delta, 0.05))
     for (let i = 0; i < pedestrians.length; i++) {
       const p = pedestrians[i]
       const g = pedRefs.current[i]
       if (!g) continue
       g.position.set(p.x, 0.04, p.z)
-      g.rotation.y = p.rotation
+      const turn = p.rotation - g.rotation.y
+      g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, delta * 12)
     }
   })
 
@@ -70,10 +82,9 @@ export default function ObstacleManager() {
           }}
           position={[p.x, 0.04, p.z]}
         >
-          <mesh position={[-0.06, 0.21, 0]} geometry={legGeo} material={darkMat} />
-          <mesh position={[0.06, 0.21, 0]} geometry={legGeo} material={darkMat} />
-          <mesh position={[0, 0.6, 0]} geometry={bodyGeo} material={getCoatMat(p.coatColor)} castShadow />
-          <mesh position={[0, 0.92, 0]} geometry={headGeo} material={headMat} />
+          <Suspense fallback={null}>
+            <Walker person={p} model={MODELS[i % MODELS.length]} />
+          </Suspense>
         </group>
       ))}
     </group>

@@ -4,12 +4,14 @@ import type {
   StaticObstacle,
 } from '../types'
 import {
-  CURVED_ROADS,
+  CURVED_ROADS, CROSSING_OFFSET, ROAD_HALF_WIDTH,
   ROAD_NODES,
   STRAIGHT_ROAD_SPANS,
   getNearestNodeId,
   isOnRoad,
 } from './roadNetwork'
+import { trafficLightStates, isLaneStopped } from './trafficLightSystem'
+import { TRAFFIC_LIGHTS } from '../data/trafficLightLayout'
 import * as THREE from 'three'
 
 // ── Static Obstacles placed on valid road coordinates ────────────────────────
@@ -18,10 +20,10 @@ import * as THREE from 'three'
 export function createStaticObstacles(): StaticObstacle[] {
   const obstacles: StaticObstacle[] = [
     // Traffic cones (slow down temporarily)
-    { id: 'cone-1', type: 'cone', x: 1.0, z: -21, rotation: 0, radius: 0.75, effect: 'slow', active: true },
+    { id: 'cone-1', type: 'cone', x: 7, z: -14, rotation: 0, radius: 0.75, effect: 'slow', active: true },
     { id: 'cone-2', type: 'cone', x: -14, z: -7, rotation: 0.4, radius: 0.75, effect: 'slow', active: true },
     { id: 'cone-3', type: 'cone', x: 28, z: -7, rotation: 0.2, radius: 0.75, effect: 'slow', active: true },
-    { id: 'cone-4', type: 'cone', x: -28, z: 21, rotation: 0, radius: 0.75, effect: 'slow', active: true },
+    { id: 'cone-4', type: 'cone', x: -14, z: 35, rotation: 0, radius: 0.75, effect: 'slow', active: true },
     { id: 'cone-5', type: 'cone', x: 42, z: -35, rotation: 0.3, radius: 0.75, effect: 'slow', active: true },
     { id: 'cone-6', type: 'cone', x: -56, z: -49, rotation: 0, radius: 0.75, effect: 'slow', active: true },
     { id: 'cone-7', type: 'cone', x: 56, z: 21, rotation: 0.5, radius: 0.75, effect: 'slow', active: true },
@@ -49,10 +51,10 @@ export function createStaticObstacles(): StaticObstacle[] {
     { id: 'con-3', type: 'construction', x: 56, z: 35, rotation: 0, radius: 2.0, effect: 'block', active: true, label: 'Area Proyek' },
 
     // Fallen objects (box/branch on one side of lane — avoidable!)
-    { id: 'fal-1', type: 'fallen', x: -1.1, z: -35, rotation: 0.3, radius: 0.9, effect: 'block', active: true },
+    { id: 'fal-1', type: 'fallen', x: -21, z: -15.1, rotation: 0.3, radius: 0.9, effect: 'block', active: true },
     { id: 'fal-2', type: 'fallen', x: 21, z: 1.1, rotation: 0.8, radius: 0.9, effect: 'block', active: true },
     { id: 'fal-3', type: 'fallen', x: -29.1, z: -49, rotation: 0.5, radius: 0.9, effect: 'block', active: true },
-    { id: 'fal-4', type: 'fallen', x: 29.1, z: 49, rotation: 1.0, radius: 0.9, effect: 'block', active: true },
+    { id: 'fal-4', type: 'fallen', x: 15.1, z: 63, rotation: 1.0, radius: 0.9, effect: 'block', active: true },
   ]
   return obstacles
 }
@@ -87,20 +89,26 @@ export function getBlockedTrafficEdges(): Set<string> {
 }
 
 // ── Dynamic Pedestrians at Zebra Crossings ────────────────────────────────────
-const PEDESTRIAN_COATS = ['#E8923A', '#7BC47F', '#5B9FD4', '#E88C87', '#B884D4', '#F4B87A']
+const WALK_LIMIT = ROAD_HALF_WIDTH + 0.52
 
 export function createCrossingPedestrians(): CrossingPedestrian[] {
   const spots: { ix: number; iz: number; axis: 'x' | 'z'; offset: number }[] = [
-    { ix: 0, iz: -14, axis: 'x', offset: 3.1 },
-    { ix: -14, iz: 0, axis: 'z', offset: -3.1 },
-    { ix: 14, iz: 0, axis: 'z', offset: 3.1 },
-    { ix: -28, iz: -28, axis: 'x', offset: -3.1 }, // School district crossing
-    { ix: -42, iz: -28, axis: 'z', offset: 3.1 },  // School district crossing
-    { ix: 28, iz: -14, axis: 'x', offset: 3.1 },   // Library crossing
-    { ix: 42, iz: 0, axis: 'z', offset: -3.1 },    // Science district crossing
-    { ix: -42, iz: 28, axis: 'x', offset: 3.1 },   // Mall crossing
-    { ix: 0, iz: -42, axis: 'x', offset: -3.1 },   // Park crossing
-    { ix: 42, iz: 42, axis: 'z', offset: 3.1 },    // Residential crossing
+    { ix: 0, iz: -14, axis: 'x', offset: CROSSING_OFFSET },
+    { ix: -14, iz: 0, axis: 'z', offset: -CROSSING_OFFSET },
+    { ix: 14, iz: 0, axis: 'z', offset: CROSSING_OFFSET },
+    { ix: -28, iz: -28, axis: 'x', offset: -CROSSING_OFFSET }, // School district crossing
+    { ix: -42, iz: -28, axis: 'z', offset: CROSSING_OFFSET },  // School district crossing
+    { ix: 28, iz: -14, axis: 'x', offset: CROSSING_OFFSET },   // Library crossing
+    { ix: 42, iz: 0, axis: 'z', offset: -CROSSING_OFFSET },    // Science district crossing
+    { ix: -42, iz: 28, axis: 'x', offset: CROSSING_OFFSET },   // Mall crossing
+    { ix: 0, iz: -42, axis: 'x', offset: -CROSSING_OFFSET },   // Park crossing
+    { ix: 0, iz: 14, axis: 'x', offset: CROSSING_OFFSET },
+    { ix: 14, iz: 14, axis: 'z', offset: -CROSSING_OFFSET },
+    { ix: -14, iz: 14, axis: 'x', offset: CROSSING_OFFSET },
+    { ix: -56, iz: -56, axis: 'z', offset: -CROSSING_OFFSET },
+    { ix: 56, iz: -56, axis: 'x', offset: CROSSING_OFFSET },
+    { ix: 56, iz: 56, axis: 'z', offset: CROSSING_OFFSET },
+    { ix: 42, iz: 42, axis: 'z', offset: CROSSING_OFFSET },    // Residential crossing
   ]
 
   return spots.map((s, i) => ({
@@ -109,31 +117,37 @@ export function createCrossingPedestrians(): CrossingPedestrian[] {
     intersectionZ: s.iz,
     axis: s.axis,
     offset: s.offset,
-    phase: i * 1.1,
-    speed: 1.15 + (i % 3) * 0.2,
-    coatColor: PEDESTRIAN_COATS[i % PEDESTRIAN_COATS.length],
-    x: s.ix,
-    z: s.iz,
-    rotation: 0,
-    radius: 0.7,
-    active: true,
+    phase: (i % 4) * 0.8,
+    speed: 1.25 + (i % 3) * 0.18,
+    walking: false,
+    direction: 1,
+    x: s.ix + (s.axis === 'x' ? -WALK_LIMIT : s.offset),
+    z: s.iz + (s.axis === 'z' ? -WALK_LIMIT : s.offset),
+    rotation: s.axis === 'x' ? Math.PI / 2 : 0,
+    radius: 0.55,
+    active: false,
   }))
 }
 
-export function stepCrossingPedestrians(peds: CrossingPedestrian[], elapsed: number): void {
-  const span = 2.8
-  for (let i = 0; i < peds.length; i++) {
-    const p = peds[i]
-    const s = Math.sin(elapsed * p.speed + p.phase)
-    const dir = Math.cos(elapsed * p.speed + p.phase) >= 0 ? 1 : -1
-    if (p.axis === 'x') {
-      p.x = p.intersectionX + s * span
-      p.z = p.intersectionZ + p.offset
-      p.rotation = dir > 0 ? Math.PI / 2 : -Math.PI / 2
-    } else {
-      p.x = p.intersectionX + p.offset
-      p.z = p.intersectionZ + s * span
-      p.rotation = dir > 0 ? 0 : Math.PI
+export function stepCrossingPedestrians(peds: CrossingPedestrian[], dt: number): void {
+  for (const p of peds) {
+    if (!p.walking) {
+      p.phase -= dt
+      if (p.phase > 0) continue
+      const index = TRAFFIC_LIGHTS.findIndex(t => t.position.x === p.intersectionX && t.position.z === p.intersectionZ)
+      const light = trafficLightStates[index]
+      if (light && (isLaneStopped(light.phase, p.axis === 'x' ? 'ew' : 'ns') || light.timer < 2 * WALK_LIMIT / p.speed)) continue
+      p.walking = true
+      p.rotation = (p.axis === 'x' ? Math.PI / 2 : 0) + (p.direction < 0 ? Math.PI : 0)
+    }
+    const origin = p.axis === 'x' ? p.intersectionX : p.intersectionZ
+    const along = (p[p.axis] - origin) * p.direction + dt * p.speed
+    p[p.axis] = origin + Math.min(WALK_LIMIT, along) * p.direction
+    p.active = along < WALK_LIMIT
+    if (!p.active) {
+      p.walking = false
+      p.direction *= -1
+      p.phase = 2 + p.speed
     }
   }
 }

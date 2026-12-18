@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Destination, Mission, Achievement } from '../types'
+import type { Destination, Mission, Achievement, Question } from '../types'
 
 // ─── Destinations — spread across the expanded 13×13 city ────────────────────
 // Block centers are at odd multiples of 7: ±7, ±21, ±35, ±49, ±63, ±77
@@ -49,50 +49,32 @@ export const DESTINATIONS: Destination[] = [
     coinReward: 35,
     unlockOrder: 4,
   },
+  { id: 'stadium', name: 'Stadion EDUCITY', description: 'Bawa medali lomba antarsekolah.', position: new THREE.Vector3(63, 0, 63), xpReward: 70, coinReward: 30, unlockOrder: 5 },
+  { id: 'post', name: 'Kantor Pos', description: 'Kirim undangan pameran kelas.', position: new THREE.Vector3(7, 0, 21), xpReward: 50, coinReward: 20, unlockOrder: 6 },
+  { id: 'mall', name: 'EDUCITY Mall', description: 'Ambil perlengkapan prakarya.', position: new THREE.Vector3(-49, 0, 35), xpReward: 60, coinReward: 25, unlockOrder: 7 },
+  { id: 'police', name: 'Kantor Polisi', description: 'Pelajari rambu lalu lintas.', position: new THREE.Vector3(-21, 0, 7), xpReward: 60, coinReward: 25, unlockOrder: 8 },
+  { id: 'cityhall', name: 'Balai Kota', description: 'Serahkan laporan kegiatan kelas.', position: new THREE.Vector3(7, 0, -7), xpReward: 70, coinReward: 30, unlockOrder: 9 },
 ]
 
-export const INITIAL_MISSIONS: Mission[] = [
-  {
-    id: 'mission-1',
-    destinationId: 'school',
-    title: 'Misi 1: Ke Sekolah Dasar',
-    description: 'Antarkan buku ke Distrik Sekolah. Jangan lupa isi bensin!',
-    completed: false,
-    active: true,
-  },
-  {
-    id: 'mission-2',
-    destinationId: 'library',
-    title: 'Misi 2: Ke Perpustakaan',
-    description: 'Ambil buku baru di Perpustakaan Kota EDUCITY.',
-    completed: false,
-    active: false,
-  },
-  {
-    id: 'mission-3',
-    destinationId: 'science',
-    title: 'Misi 3: Ke Pusat Sains',
-    description: 'Ikuti demonstrasi sains di Distrik Sains EDUCITY.',
-    completed: false,
-    active: false,
-  },
-  {
-    id: 'mission-4',
-    destinationId: 'hospital',
-    title: 'Misi 4: Ke Rumah Sakit',
-    description: 'Antarkan obat-obatan ke Rumah Sakit EDUCITY!',
-    completed: false,
-    active: false,
-  },
-  {
-    id: 'mission-5',
-    destinationId: 'museum',
-    title: 'Misi 5: Ke Museum Sejarah',
-    description: 'Kunjungi Museum Sejarah megah di ujung timur laut kota!',
-    completed: false,
-    active: false,
-  },
-]
+export function createMissions(questions: Question[]): Mission[] {
+  return questions.map((question, index) => {
+    const destination = DESTINATIONS[index % DESTINATIONS.length]
+    return {
+      id: 'mission-' + (index + 1),
+      question,
+      destinationId: destination.id,
+      title: destination.name,
+      description: question.subject + ' · Kelas ' + question.grade + ' — ' + destination.description,
+      completed: false,
+      active: index === 0,
+    }
+  })
+}
+
+export function missionForDestination(missions: Mission[], destinationId: string) {
+  return missions.find(m => m.destinationId === destinationId && !m.completed)
+    ?? missions.find(m => m.destinationId === destinationId)
+}
 
 export const ACHIEVEMENTS: Achievement[] = [
   {

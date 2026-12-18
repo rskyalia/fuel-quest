@@ -1,3 +1,4 @@
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import React, { useRef, useEffect, useMemo, Suspense } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
@@ -45,45 +46,19 @@ const DARK = '#48545A'
 
 // ── Character inside car ──────────────────────────────────────────────────────
 function CharacterModel({ glbPath }: { glbPath: string }) {
-  const { scene } = useGLTF(glbPath)
+  const { scene, animations } = useGLTF(glbPath)
+  const driver = useMemo(() => {
+    const model = clone(scene)
+    const drive = animations.find(clip => clip.name === 'drive')
+    if (drive) {
+      const mixer = new THREE.AnimationMixer(model)
+      mixer.clipAction(drive).play()
+      mixer.update(0.1)
+    }
+    return model
+  }, [scene, animations])
 
-  const cloned = useMemo(() => {
-    const c = scene.clone(true)
-
-    // Freeze all transforms and strip animations so the
-    // character doesn't walk out of the car via animation clips
-    c.traverse((node) => {
-      const mesh = node as THREE.Mesh
-      if (mesh.isMesh) {
-        mesh.castShadow = true
-        // Reset any morph targets / blend shapes
-        if (mesh.morphTargetInfluences) {
-          mesh.morphTargetInfluences.fill(0)
-        }
-      }
-      // Kill any AnimationAction references baked into the nodes
-      const obj = node as THREE.Object3D & { animations?: THREE.AnimationClip[] }
-      if (obj.animations) {
-        obj.animations.length = 0
-      }
-    })
-
-    return c
-  }, [scene])
-
-  // Karakter Kenney: origin di tengah badan, tinggi ~1.8 unit
-  // Kabin mobil: Y = 0.56 (lantai) → 1.16 (atap)
-  // Scale 0.38 → tinggi = 0.68 unit
-  // Base karakter (kaki) = posY - 0.68/2 = posY - 0.34
-  // Agar kaki di lantai kabin: posY = 0.56 + 0.34 = 0.90
-  return (
-    <primitive
-      object={cloned}
-      scale={0.38}
-      position={[0, 0.90, 0.15]}
-      rotation={[0, 0, 0]}
-    />
-  )
+  return <primitive object={driver} scale={0.64} position={[0, 0.61, 0.15]} />
 }
 
 function CharacterInCar({ characterId }: { characterId: string }) {

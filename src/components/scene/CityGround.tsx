@@ -1,7 +1,8 @@
+import { createCrossingPedestrians } from '../../systems/obstacleSystem'
 import React, { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import {
-  ACTIVE_INTERSECTIONS,
+  CROSSING_OFFSET,
   CURVED_ROADS,
   ROAD_HALF_WIDTH,
   ROAD_LINES,
@@ -13,7 +14,7 @@ import {
   hasRoadInDir,
 } from '../../systems/roadNetwork'
 import {
-  BLOCK_CENTERS,
+  BLOCK_CENTERS, BUILDING_COLLIDERS, LANDMARK_SCALE,
   PROCEDURAL_BUILDINGS,
   getDistrictAt,
   type BuildingSpec,
@@ -22,15 +23,15 @@ import { useGameStore } from '../../store/gameStore'
 
 // ── Vibrant Miniature City Palette ──────────────────────────────────────────
 const C = {
-  ground: '#B9DABF',
-  road: '#737E88',
+  ground: '#86C88A',
+  road: '#586373',
   sidewalk: '#EAEDE9',
   curb: '#D3D8D6',
   roadLine: '#F8F9F7',
   white: '#FAFBF9',
   lightGray: '#DCE2E0',
   stone: '#CFD6D4',
-  cyan: '#88C8DC',
+  cyan: '#3D95BD',
   mint: '#7FC3A8',
   coral: '#E88C87',
   yellow: '#F6D982',
@@ -40,13 +41,13 @@ const C = {
   parkGrass: '#97C99E',
   urbanPlaza: '#E1E5E4',
   trunk: '#8B6F52',
-  foliage1: '#7FB98E',
-  foliage2: '#97CAA1',
-  broadleaf1: '#86C292',
+  foliage1: '#298560',
+  foliage2: '#56B86D',
+  broadleaf1: '#3EAE73',
   broadleaf2: '#A2D49D',
   lamp: '#8E9CA1',
-  hill1: '#A7CFAF',
-  hill2: '#95C39F',
+  hill1: '#6AAC85',
+  hill2: '#528F7C',
   water: '#7CC6DF',
 }
 
@@ -91,7 +92,7 @@ function mat(color: string, opts: MatOpts = {}) {
   return found
 }
 
-const SIDEWALK_W = 1.1
+const SIDEWALK_W = 0.9
 const ROUNDABOUT_BY_ID = new Map(ROUNDABOUTS.map((r) => [r.nodeId, r]))
 
 /**
@@ -126,8 +127,8 @@ function buildCurvedRibbonGeometry(
     }
     const len = Math.hypot(tx, tz) || 1
     // Right-hand perpendicular in XZ
-    const nx = -tz / len
-    const nz = tx / len
+    const nx = Math.abs(tz / len) > 0.998 ? -Math.sign(tz) : Math.abs(tz / len) < 0.06 ? 0 : -tz / len
+    const nz = Math.abs(tx / len) > 0.998 ? Math.sign(tx) : Math.abs(tx / len) < 0.06 ? 0 : tx / len
 
     // 4 vertices per slice: 0=left-bot, 1=left-top, 2=right-top, 3=right-bot
     positions.push(p.x + nx * innerOffset, yBot, p.z + nz * innerOffset)
@@ -167,7 +168,7 @@ function trimPolyline(
   const total = cum[cum.length - 1]
   const s0 = Math.max(0, trimStart)
   const s1 = total - Math.max(0, trimEnd)
-  if (s1 - s0 < 0.25) return points
+  if (s1 - s0 < 0.01) return points
 
   const interpAt = (target: number): THREE.Vector3 => {
     for (let i = 1; i < cum.length; i++) {
@@ -234,24 +235,14 @@ function CurvedRoadsMesh() {
       for (let i = 1; i < pts.length; i++) {
         totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z)
       }
-      const dashMargin = hw + 1.0
-      const dashes: { x: number; z: number; rotY: number }[] = []
-      let acc = 0
-      let nextDash = dashMargin
-      for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1]
-        const b = pts[i]
-        const segLen = Math.hypot(b.x - a.x, b.z - a.z)
-        acc += segLen
-        if (acc >= nextDash && totalLen - acc >= dashMargin) {
-          nextDash = acc + 3.4
-          dashes.push({
-            x: (a.x + b.x) * 0.5,
-            z: (a.z + b.z) * 0.5,
-            rotY: Math.atan2(b.x - a.x, b.z - a.z),
-          })
-        }
-      }
+      const count = Math.max(1, Math.round((totalLen - 2 * hw) / 3.2))
+      const dashes = Array.from({ length: count }, (_, i) => {
+        const d = hw + (i + 0.5) * (totalLen - 2 * hw) / count
+        const slice = trimPolyline(pts, d - 0.1, totalLen - d - 0.1)
+        const a = slice[0]
+        const b = slice.at(-1)!
+        return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, rotY: Math.atan2(b.x - a.x, b.z - a.z) }
+      })
 
       return { id: cr.id, roadGeo, swLeftGeo, swRightGeo, edgeLeftGeo, edgeRightGeo, dashes }
     })
@@ -275,9 +266,9 @@ function CurvedRoadsMesh() {
               key={idx}
               position={[d.x, 0.047, d.z]}
               rotation={[0, d.rotY, 0]}
-              scale={[0.15, 0.015, 1.4]}
+              scale={[0.14, 0.015, 1.1]}
               geometry={boxGeo1}
-              material={lineMat}
+              material={mat('#FFDA77')}
             />
           ))}
         </group>
@@ -514,40 +505,25 @@ function InstancedRoads() {
       }
 
       // Center dashes stop cleanly outside intersections AND outside roundabout outer ring
-      const dashStart = rbA ? rbA.outerRadius - rbA.midRadius + 1.6 : ROAD_HALF_WIDTH + 1.4
-      const dashEnd = len - (rbB ? rbB.outerRadius - rbB.midRadius + 1.6 : ROAD_HALF_WIDTH + 1.4)
-      for (let d = dashStart; d <= dashEnd; d += 3.2) {
-        dashList.push({
-          x: sp.visAx + ux * d,
-          z: sp.visAz + uz * d,
-          rotY,
-        })
-      }
-    }
-
-    // Crosswalks only on directions at active intersections that actually have a road
-    const dirs = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as const
-    const zebraList: { x: number; z: number; rotY: number }[] = []
-    for (const inter of ACTIVE_INTERSECTIONS) {
-      for (const [dx, dz] of dirs) {
-        if (!hasRoadInDir(inter.id, dx, dz)) continue
-        const rotY = dx !== 0 ? Math.PI / 2 : 0
-        for (let s = 0; s < 5; s++) {
-          const t = (s - 2.0) * 0.85
-          zebraList.push({
-            x: inter.x + dx * (ROAD_HALF_WIDTH + 0.55) + dz * t,
-            z: inter.z + dz * (ROAD_HALF_WIDTH + 0.55) + dx * t,
-            rotY,
-          })
+      if (!rbA && !rbB) {
+        for (const d of [len / 2 - 1.1, len / 2 + 1.1]) {
+          dashList.push({ x: sp.visAx + ux * d, z: sp.visAz + uz * d, rotY })
         }
       }
     }
 
+    const zebraList: { x: number; z: number; rotY: number }[] = []
+    for (const p of createCrossingPedestrians()) {
+      for (let stripe = -4; stripe <= 4; stripe++) {
+        const across = stripe * 0.83
+        const along = Math.sign(p.offset) * CROSSING_OFFSET
+        zebraList.push({
+          x: p.intersectionX + (p.axis === 'x' ? across : along),
+          z: p.intersectionZ + (p.axis === 'z' ? across : along),
+          rotY: p.axis === 'x' ? 0 : Math.PI / 2,
+        })
+      }
+    }
     return {
       roadPieces: roadList,
       sidewalks: swList,
@@ -593,7 +569,7 @@ function InstancedRoads() {
     dashes.forEach((d, i) => {
       dummy.position.set(d.x, 0.045, d.z)
       dummy.rotation.set(0, d.rotY, 0)
-      dummy.scale.set(0.15, 0.015, 1.4)
+      dummy.scale.set(0.14, 0.015, 1.1)
       dummy.updateMatrix()
       dashRef.current?.setMatrixAt(i, dummy.matrix)
     })
@@ -616,7 +592,7 @@ function InstancedRoads() {
       <instancedMesh ref={roadMeshRef} args={[boxGeo1, mat(C.road, { roughness: 0.9 }), roadPieces.length]} receiveShadow />
       <instancedMesh ref={swRef} args={[boxGeo1, mat(C.sidewalk, { roughness: 0.82 }), sidewalks.length]} receiveShadow />
       <instancedMesh ref={edgeRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), edges.length]} />
-      <instancedMesh ref={dashRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), dashes.length]} />
+      <instancedMesh ref={dashRef} args={[boxGeo1, mat('#FFDA77'), dashes.length]} />
       <instancedMesh ref={zebraRef} args={[boxGeo1, mat(C.roadLine, { roughness: 0.65 }), crosswalks.length]} />
     </group>
   )
@@ -643,9 +619,9 @@ function InstancedProps({ isEvening }: { isEvening: boolean }) {
     for (const bx of BLOCK_CENTERS) {
       for (const bz of BLOCK_CENTERS) {
         const district = getDistrictAt(bx, bz)
-        const h = Math.abs(Math.imul(bx + 17, 374761393) ^ Math.imul(bz + 31, 668265263))
+        const h = Math.abs(Math.imul(bx + 17, 374761393) ^ Math.imul(bz + 31, 668265263)) >>> 5
 
-        if (district.id === 'park') {
+        if (district.id === 'park' || (!PROCEDURAL_BUILDINGS.some(b => Math.abs(b.x - bx) < 2 && Math.abs(b.z - bz) < 2) && safePropSpot(bx, bz, 1) && !BUILDING_COLLIDERS.some(b => Math.abs(b.x - bx) < 5 && Math.abs(b.z - bz) < 6))) {
           const offsets = [
             [-2.3, -2.3],
             [2.3, -2.3],
@@ -653,13 +629,13 @@ function InstancedProps({ isEvening }: { isEvening: boolean }) {
             [2.3, 2.3],
           ]
           for (let i = 0; i < offsets.length; i++) {
-            const tx = bx + offsets[i][0]
-            const tz = bz + offsets[i][1]
-            if (safePropSpot(tx, tz, 1.0)) {
+            const tx = bx + offsets[i][0] * 0.87
+            const tz = bz + offsets[i][1] * 0.87
+            if (safePropSpot(tx, tz, 0.46)) {
               if ((h + i) % 2 === 0) {
-                pines.push({ x: tx, z: tz, s: 0.9 + ((h + i) % 3) * 0.12 })
+                pines.push({ x: tx, z: tz, s: 0.98 + ((h + i) % 3) * 0.24 })
               } else {
-                rounds.push({ x: tx, z: tz, s: 0.82 + ((h + i) % 3) * 0.1 })
+                rounds.push({ x: tx, z: tz, s: 0.95 + ((h + i) % 3) * 0.18 })
               }
             }
           }
@@ -677,10 +653,10 @@ function InstancedProps({ isEvening }: { isEvening: boolean }) {
             bushList.push({ x: bx - 2.3, z: bz, s: 0.7 })
           }
         } else {
-          if (h % 2 === 0) {
+          if (h % 3 !== 1) {
             const tx = bx + (h % 4 === 0 ? -2.4 : 2.4)
             const tz = bz + ((h >> 2) % 2 === 0 ? -2.4 : 2.4)
-            if (safePropSpot(tx, tz, 1.0)) {
+            if (safePropSpot(tx, tz, 0.46)) {
               if (h % 4 === 0) {
                 rounds.push({ x: tx, z: tz, s: 0.78 + (h % 3) * 0.08 })
               } else {
@@ -705,7 +681,7 @@ function InstancedProps({ isEvening }: { isEvening: boolean }) {
     }
 
     // Perimeter green valley forest outside city boundary
-    for (let a = -98; a <= 98; a += 9) {
+    for (let a = -98; a <= 98; a += 5) {
       const jitter = ((Math.abs(a * 31) % 7) - 3) * 0.8
       pines.push({ x: a, z: -97 + jitter, s: 1.25 + (Math.abs(a) % 3) * 0.2 })
       pines.push({ x: a, z: 97 + jitter, s: 1.25 + (Math.abs(a) % 3) * 0.2 })
@@ -900,6 +876,53 @@ function InstancedProps({ isEvening }: { isEvening: boolean }) {
 }
 
 // ── 360° Architectural MinimalistBuilding ──────────────────────────────────────
+// Batch all four facades across the city into two draw calls.
+function CityWindows({ isEvening }: { isEvening: boolean }) {
+  const frames = useRef<THREE.InstancedMesh>(null)
+  const panes = useRef<THREE.InstancedMesh>(null)
+  const count = PROCEDURAL_BUILDINGS.reduce((sum, b) =>
+    sum + 8 * (b.floors - Number(b.hasStorefront)), 0)
+  useLayoutEffect(() => {
+    const dummy = new THREE.Object3D()
+    let i = 0
+    for (const b of PROCEDURAL_BUILDINGS) {
+      for (let floor = Number(b.hasStorefront); floor < b.floors; floor++) {
+        for (let face = 0; face < 4; face++) {
+          const angle = b.rotation + face * Math.PI / 2
+          const width = face % 2 ? b.d : b.w
+          const depth = face % 2 ? b.w : b.d
+          for (const offset of [-width / 4, width / 4]) {
+            dummy.position.set(b.x, 1.5 + floor * 2.8, b.z)
+            dummy.rotation.set(0, angle, 0)
+            dummy.translateX(offset)
+            dummy.translateZ(depth / 2 + 0.015)
+            dummy.scale.set(1.06, 1.25, 0.05)
+            dummy.updateMatrix()
+            frames.current!.setMatrixAt(i, dummy.matrix)
+            dummy.translateZ(0.025)
+            dummy.scale.set(0.88, 1.06, 0.04)
+            dummy.updateMatrix()
+            panes.current!.setMatrixAt(i++, dummy.matrix)
+          }
+        }
+      }
+    }
+    for (const mesh of [frames.current!, panes.current!]) {
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.computeBoundingSphere()
+    }
+  }, [])
+  const glass = isEvening
+    ? mat('#FBE29A', { emissive: '#F6C968', emissiveIntensity: 0.55, roughness: 0.25 })
+    : mat(C.cyan, { roughness: 0.08, metalness: 0.12 })
+  return (
+    <>
+      <instancedMesh ref={frames} args={[boxGeo1, mat(C.lightGray), count]} />
+      <instancedMesh ref={panes} args={[boxGeo1, undefined, count]} material={glass} />
+    </>
+  )
+}
+
 function MinimalistBuilding({
   x,
   z,
@@ -916,8 +939,6 @@ function MinimalistBuilding({
   isEvening = false,
 }: Omit<BuildingSpec, 'id' | 'district'> & { isEvening: boolean }) {
   const h = floors * 2.8
-  const colsF = Math.max(1, Math.floor(w / 1.9))
-  const colsS = Math.max(1, Math.floor(d / 1.9))
 
   const bodyMat = mat(bodyColor, { roughness: 0.58 })
   const grayMat = mat(C.lightGray, { roughness: 0.65 })
@@ -928,7 +949,6 @@ function MinimalistBuilding({
     ? mat('#FBE29A', { emissive: '#F6C968', emissiveIntensity: 0.55, roughness: 0.25 })
     : mat(C.cyan, { roughness: 0.08, metalness: 0.12 })
 
-  const startFloor = hasStorefront ? 1 : 0
 
   return (
     <group position={[x, 0, z]} rotation={[0, rotation, 0]}>
@@ -1005,37 +1025,6 @@ function MinimalistBuilding({
           <mesh position={[w * 0.18, h + 0.4, -d * 0.15]} scale={[0.75, 0.35, 0.6]} geometry={boxGeo1} material={stoneMat} />
         </group>
       )}
-
-      {/* Windows on ALL 4 facades (front +Z, back -Z, left -X, right +X) */}
-      {Array.from({ length: floors - startFloor }, (_, idx) => startFloor + idx).map((fi) => {
-        const wy = fi * 2.8 + 1.5
-        return (
-          <React.Fragment key={`fl-${fi}`}>
-            {Array.from({ length: colsF }, (_, ci) => {
-              const wx = (ci - (colsF - 1) / 2) * (w / colsF)
-              return (
-                <React.Fragment key={`fb-${ci}`}>
-                  <mesh position={[wx, wy, d / 2 + 0.015]} scale={[0.76, 0.92, 0.05]} geometry={boxGeo1} material={grayMat} />
-                  <mesh position={[wx, wy, d / 2 + 0.04]} scale={[0.58, 0.74, 0.04]} geometry={boxGeo1} material={glassMat} />
-                  <mesh position={[wx, wy, -(d / 2 + 0.015)]} scale={[0.76, 0.92, 0.05]} geometry={boxGeo1} material={grayMat} />
-                  <mesh position={[wx, wy, -(d / 2 + 0.04)]} scale={[0.58, 0.74, 0.04]} geometry={boxGeo1} material={glassMat} />
-                </React.Fragment>
-              )
-            })}
-            {Array.from({ length: colsS }, (_, ci) => {
-              const wz = (ci - (colsS - 1) / 2) * (d / colsS)
-              return (
-                <React.Fragment key={`lr-${ci}`}>
-                  <mesh position={[w / 2 + 0.015, wy, wz]} scale={[0.05, 0.92, 0.76]} geometry={boxGeo1} material={grayMat} />
-                  <mesh position={[w / 2 + 0.04, wy, wz]} scale={[0.04, 0.74, 0.58]} geometry={boxGeo1} material={glassMat} />
-                  <mesh position={[-(w / 2 + 0.015), wy, wz]} scale={[0.05, 0.92, 0.76]} geometry={boxGeo1} material={grayMat} />
-                  <mesh position={[-(w / 2 + 0.04), wy, wz]} scale={[0.04, 0.74, 0.58]} geometry={boxGeo1} material={glassMat} />
-                </React.Fragment>
-              )
-            })}
-          </React.Fragment>
-        )
-      })}
 
       {/* Storefront / Ground Floor Entrance */}
       {hasStorefront ? (
@@ -1403,7 +1392,7 @@ function CityHallBuilding() {
 
 function Fountain({ x, z }: { x: number; z: number }) {
   return (
-    <group position={[x, 0, z]}>
+    <group scale={0.58} position={[x, 0, z]}>
       <mesh position={[0, 0.04, 0]} receiveShadow>
         <cylinderGeometry args={[3.4, 3.5, 0.08, 16]} />
         <meshStandardMaterial color="#E5E8E7" />
@@ -1430,7 +1419,7 @@ function Fountain({ x, z }: { x: number; z: number }) {
 
 function ParkPond({ x, z }: { x: number; z: number }) {
   return (
-    <group position={[x, 0, z]}>
+    <group scale={0.58} position={[x, 0, z]}>
       {/* Pond water */}
       <mesh position={[0, 0.05, 0]} receiveShadow>
         <cylinderGeometry args={[3.6, 3.8, 0.08, 16]} />
@@ -1452,7 +1441,7 @@ function ParkPond({ x, z }: { x: number; z: number }) {
 
 function ParkGazebo({ x, z }: { x: number; z: number }) {
   return (
-    <group position={[x, 0, z]}>
+    <group scale={0.58} position={[x, 0, z]}>
       <mesh position={[0, 0.12, 0]} receiveShadow>
         <cylinderGeometry args={[2.3, 2.5, 0.24, 8]} />
         <meshStandardMaterial color="#E5E8E7" />
@@ -1491,7 +1480,7 @@ function OuterHills() {
         x: ux * dist,
         z: uz * dist,
         rx,
-        ry: 6 + (i % 3) * 3.5,
+        ry: 9 + (i % 3) * 5.5,
         rz,
         color: i % 2 === 0 ? C.hill1 : C.hill2,
       })
@@ -1519,7 +1508,8 @@ function InstancedBlockPads() {
     for (const bx of BLOCK_CENTERS) {
       for (const bz of BLOCK_CENTERS) {
         // Skip pads whose centers fall inside a curved road or roundabout ring
-        if (distToRoadNetwork(bx, bz) < ROAD_HALF_WIDTH + 1.4) continue
+        if ([-2.6, 0, 2.6].some(x => [-2.6, 0, 2.6].some(z =>
+          distToRoadNetwork(bx + x, bz + z) < ROAD_HALF_WIDTH))) continue
         let nearRb = false
         for (const rb of ROUNDABOUTS) {
           if (Math.hypot(bx - rb.x, bz - rb.z) < rb.outerRadius + 2.4) {
@@ -1611,34 +1601,35 @@ export default function CityGround() {
       <InstancedBlockPads />
 
       {/* Landmarks */}
-      <group position={[-63, 0, -63]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[-63, 0, -63]}>
         <HospitalBuilding />
       </group>
-      <group position={[63, 0, -63]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[63, 0, -63]}>
         <MuseumBuilding />
       </group>
-      <group position={[-49, 0, 35]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[-49, 0, 35]}>
         <MallBuilding />
       </group>
-      <group position={[63, 0, 63]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[63, 0, 63]}>
         <StadiumBuilding />
       </group>
-      <group position={[-21, 0, 7]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[-21, 0, 7]}>
         <PoliceBuilding />
       </group>
-      <group position={[7, 0, 21]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[7, 0, 21]}>
         <PostBuilding />
       </group>
-      <group position={[7, 0, -7]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[7, 0, -7]}>
         <CityHallBuilding />
       </group>
 
       {/* Park & Plaza Features (clear of roundabouts) */}
-      <Fountain x={-35} z={21} />
+      <Fountain x={-21} z={-7} />
       <ParkPond x={7} z={-49} />
       <ParkGazebo x={-7} z={-63} />
 
       {/* Procedural 360° District Buildings */}
+      <CityWindows isEvening={isEvening} />
       {PROCEDURAL_BUILDINGS.map((b) => (
         <MinimalistBuilding
           key={b.id}

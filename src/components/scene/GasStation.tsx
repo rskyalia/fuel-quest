@@ -1,3 +1,4 @@
+import { LANDMARK_SCALE } from '../../data/cityLayout'
 import React, { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
@@ -30,7 +31,7 @@ function SingleGasStation({ station }: { station: GasStationSpot }) {
   })
 
   return (
-    <group position={[station.position.x, 0, station.position.z]}>
+    <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[station.position.x, 0, station.position.z]}>
       {/* Paved concrete forecourt + subtle border */}
       <mesh position={[0, 0.04, 0]} receiveShadow>
         <boxGeometry args={[9.4, 0.08, 9.4]} />

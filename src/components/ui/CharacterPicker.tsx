@@ -1,353 +1,89 @@
-import React, { Suspense, useState, useMemo } from 'react'
+import { Suspense, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls, useGLTF } from '@react-three/drei'
-import * as THREE from 'three'
-import { X, User, Users } from 'lucide-react'
+import { useGLTF, View } from '@react-three/drei'
+import { AnimationMixer } from 'three'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { Check, Rotate3D, User } from 'lucide-react'
 import { sfx } from '../../systems/audio'
 import { useGameStore } from '../../store/gameStore'
-import { AVAILABLE_CHARACTERS, type CharacterOption } from '../../data/characters'
+import { AVAILABLE_CHARACTERS } from '../../data/characters'
+import MenuPanel, { Segments } from './MenuPanel'
 
-const glass: React.CSSProperties = {
-  background: 'rgba(20,25,30,0.95)',
-  backdropFilter: 'blur(20px)',
-  WebkitBackdropFilter: 'blur(20px)',
-  border: '1px solid rgba(255,255,255,0.1)',
-}
-
-interface CharacterPickerProps {
-  onClose: () => void
-}
-
-function CharacterPreview({ glbPath }: { glbPath: string }) {
-  const { scene } = useGLTF(glbPath)
-  const cloned = useMemo(() => {
-    const c = scene.clone(true)
-    c.traverse((node) => {
-      const obj = node as THREE.Object3D & { animations?: THREE.AnimationClip[] }
-      if (obj.animations) {
-        obj.animations.length = 0
-      }
-    })
-    return c
-  }, [scene])
+function Figure({ path, angle = 0.18 }: { path: string; angle?: number }) {
+  const { scene, animations } = useGLTF(path)
+  const body = useMemo(() => {
+    const model = clone(scene)
+    const idle = animations.find(clip => clip.name === 'idle')
+    if (idle) {
+      const mixer = new AnimationMixer(model)
+      mixer.clipAction(idle).play()
+      mixer.update(0.15)
+    }
+    return model
+  }, [scene, animations])
 
   return (
-    <primitive
-      object={cloned}
-      scale={1.8}
-      position={[0, -0.9, 0]}
-      rotation={[0, Math.PI * 0.25, 0]}
-    />
+    <>
+      <hemisphereLight intensity={1.7} groundColor="#cbdbef" />
+      <directionalLight position={[3, 4, 5]} intensity={2} />
+      <primitive object={body} scale={1.42} position={[0, -0.55, 0]} rotation={[0, angle, 0]} />
+    </>
   )
 }
 
-export default function CharacterPicker({ onClose }: CharacterPickerProps) {
-  const selectedCharacter = useGameStore((s) => s.settings.selectedCharacter)
-  const updateSettings = useGameStore((s) => s.updateSettings)
-  const [previewCharacter, setPreviewCharacter] = useState<string>(selectedCharacter)
-
-  const handleSelect = (characterId: string) => {
-    sfx.click()
-    setPreviewCharacter(characterId)
-    updateSettings({ selectedCharacter: characterId })
-  }
-
-  const previewChar = AVAILABLE_CHARACTERS.find((c) => c.id === previewCharacter) ?? AVAILABLE_CHARACTERS[0]
-
-  const maleChars = AVAILABLE_CHARACTERS.filter((c) => c.category === 'male')
-  const femaleChars = AVAILABLE_CHARACTERS.filter((c) => c.category === 'female')
-  const specialChars = AVAILABLE_CHARACTERS.filter((c) => c.category === 'special')
+export default function CharacterPicker({ onClose }: { onClose: () => void }) {
+  const id = useGameStore(s => s.settings.selectedCharacter)
+  const update = useGameStore(s => s.updateSettings)
+  const current = AVAILABLE_CHARACTERS.find(c => c.id === id) ?? AVAILABLE_CHARACTERS[0]
+  const [category, setCategory] = useState(current.category)
+  const [angle, setAngle] = useState(0.3)
+  const drag = useRef(0)
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 60,
-        background: 'rgba(214,232,242,0.85)',
-        backdropFilter: 'blur(10px)',
-        padding: '16px',
-      }}
-    >
-      <div
-        style={{
-          ...glass,
-          borderRadius: 24,
-          maxWidth: 920,
-          width: '100%',
-          maxHeight: 'calc(100vh - 32px)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-        className="animate-scaleIn"
-      >
-        {/* Header */}
-        <div
-          style={{
-            padding: '16px 24px',
-            borderBottom: '1px solid rgba(221,226,224,0.7)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 12,
-                background: 'linear-gradient(135deg, #E88C87, #CF6B66)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <User size={20} color="#fff" strokeWidth={2} />
-            </div>
-            <h2
-              style={{
-                fontFamily: 'Nunito, sans-serif',
-                fontWeight: 900,
-                fontSize: 20,
-                color: '#48545A',
-              }}
-            >
-              Pilih Karakter
-            </h2>
+    <MenuPanel title="Pilih Karakter" icon={User} onClose={onClose} subtitle="Ketuk karakter untuk memilih pengemudi. Pilihan langsung tersimpan.">
+      <div className="drivers">
+        <div className="driver-preview">
+          <div className="driver-stage" role="slider" aria-label="Putar karakter" tabIndex={0}
+            aria-valuemin={0} aria-valuemax={359} aria-valuenow={(Math.round(angle * 180 / Math.PI) % 360 + 360) % 360}
+            onKeyDown={e => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') setAngle(a => a + (e.key === 'ArrowLeft' ? -0.3 : 0.3))
+            }}
+            onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = e.clientX }}
+            onPointerMove={e => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+              const delta = e.clientX - drag.current
+              drag.current = e.clientX
+              setAngle(a => a + delta * 0.02)
+            }}>
+            <View className="driver-view"><Suspense fallback={null}><Figure path={current.glbPath} angle={angle} /></Suspense></View>
           </div>
-          <button
-            onClick={() => {
-              sfx.click()
-              onClose()
-            }}
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 10,
-              background: 'rgba(248,249,248,0.9)',
-              border: '1px solid rgba(221,226,224,0.7)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            <X size={16} color="#7A9099" strokeWidth={2.5} />
-          </button>
+          <div><strong>{current.name}</strong><p><Rotate3D size={16} /> Geser untuk memutar</p></div>
         </div>
-
-        {/* Body */}
-        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-          {/* Preview panel */}
-          <div
-            style={{
-              width: '40%',
-              borderRight: '1px solid rgba(221,226,224,0.5)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '20px',
-              background: 'rgba(248,249,248,0.5)',
-            }}
-          >
-            <div
-              style={{
-                width: '100%',
-                height: 320,
-                borderRadius: 20,
-                background: 'linear-gradient(180deg, rgba(214,232,242,0.4), rgba(248,249,248,0.6))',
-                border: '1px solid rgba(221,226,224,0.6)',
-                overflow: 'hidden',
-              }}
-            >
-              <Canvas camera={{ position: [0, 0.5, 2.5], fov: 50 }}>
-                <ambientLight intensity={0.6} />
-                <directionalLight position={[5, 5, 5]} intensity={0.8} />
-                <directionalLight position={[-5, 3, -5]} intensity={0.3} />
-                <Suspense fallback={null}>
-                  <CharacterPreview glbPath={previewChar.glbPath} />
-                </Suspense>
-                <OrbitControls
-                  enableZoom={false}
-                  enablePan={false}
-                  minPolarAngle={Math.PI / 3}
-                  maxPolarAngle={Math.PI / 2}
-                />
-              </Canvas>
-            </div>
-            <div style={{ marginTop: 16, textAlign: 'center' }}>
-              <p
-                style={{
-                  fontFamily: 'Nunito, sans-serif',
-                  fontWeight: 900,
-                  fontSize: 18,
-                  color: '#48545A',
-                }}
-              >
-                {previewChar.name}
-              </p>
-              <p
-                style={{
-                  fontFamily: 'Nunito, sans-serif',
-                  fontSize: 12,
-                  color: '#7A9099',
-                  marginTop: 2,
-                }}
-              >
-                Putar dengan mouse untuk melihat detail
-              </p>
-            </div>
-          </div>
-
-          {/* Selection grid */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
-            {/* Male */}
-            <CategorySection
-              title="Pria"
-              icon={<User size={14} color="#85B8D1" strokeWidth={2.5} />}
-              characters={maleChars}
-              selectedId={selectedCharacter}
-              onSelect={handleSelect}
-            />
-
-            {/* Female */}
-            <CategorySection
-              title="Wanita"
-              icon={<User size={14} color="#E88C87" strokeWidth={2.5} />}
-              characters={femaleChars}
-              selectedId={selectedCharacter}
-              onSelect={handleSelect}
-            />
-
-            {/* Special */}
-            <CategorySection
-              title="Spesial"
-              icon={<Users size={14} color="#A8CDBB" strokeWidth={2.5} />}
-              characters={specialChars}
-              selectedId={selectedCharacter}
-              onSelect={handleSelect}
-            />
+        <div className="driver-options">
+          <Segments label="Kategori karakter" value={category} onChange={setCategory}
+            options={[['male','Pria'], ['female','Wanita'], ['special','Spesial']]} />
+          <div className="driver-grid">
+            {AVAILABLE_CHARACTERS.filter(c => c.category === category).map(c => (
+              <button key={c.id} aria-pressed={id === c.id} onClick={() => {
+                sfx.click()
+                setAngle(0.3)
+                update({ selectedCharacter: c.id })
+              }}>
+                <View as="span" className="driver-view">
+                  <Suspense fallback={null}><Figure path={c.glbPath} /></Suspense>
+                </View>
+                {c.name}
+                {c.id === id && <Check size={18} strokeWidth={3} />}
+              </button>
+            ))}
           </div>
         </div>
+        {/* The preview and all visible tiles share one WebGL context. */}
+        <div className="driver-canvas" aria-hidden="true">
+          {/* View culls against viewport coordinates, including the dialog's top offset. */}
+          <Canvas style={{ width: '100vw', height: 'max(100dvh, 100%)' }} camera={{ position: [0, 0, 2.5], fov: 32 }} dpr={[1, 1.5]}><View.Port /></Canvas>
+        </div>
       </div>
-    </div>
-  )
-}
-
-interface CategorySectionProps {
-  title: string
-  icon: React.ReactNode
-  characters: CharacterOption[]
-  selectedId: string
-  onSelect: (id: string) => void
-}
-
-function CategorySection({ title, icon, characters, selectedId, onSelect }: CategorySectionProps) {
-  return (
-    <div style={{ marginBottom: 24 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-        {icon}
-        <h3
-          style={{
-            fontFamily: 'Nunito, sans-serif',
-            fontWeight: 800,
-            fontSize: 13,
-            color: '#48545A',
-          }}
-        >
-          {title}
-        </h3>
-      </div>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))',
-          gap: 10,
-        }}
-      >
-        {characters.map((char) => (
-          <CharacterCard
-            key={char.id}
-            character={char}
-            isSelected={char.id === selectedId}
-            onSelect={onSelect}
-          />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-interface CharacterCardProps {
-  character: CharacterOption
-  isSelected: boolean
-  onSelect: (id: string) => void
-}
-
-function CharacterCard({ character, isSelected, onSelect }: CharacterCardProps) {
-  return (
-    <button
-      onClick={() => onSelect(character.id)}
-      style={{
-        padding: 10,
-        borderRadius: 14,
-        background: isSelected ? 'linear-gradient(135deg, #A8CDBB, #7BB89E)' : 'rgba(248,249,248,0.9)',
-        border: isSelected ? '2px solid #7BB89E' : '1px solid rgba(221,226,224,0.7)',
-        cursor: 'pointer',
-        textAlign: 'center',
-        transition: 'all 0.2s ease',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 6,
-      }}
-      onMouseEnter={(e) => {
-        if (!isSelected) {
-          e.currentTarget.style.background = 'rgba(168,205,187,0.15)'
-          e.currentTarget.style.borderColor = '#A8CDBB'
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!isSelected) {
-          e.currentTarget.style.background = 'rgba(248,249,248,0.9)'
-          e.currentTarget.style.borderColor = 'rgba(221,226,224,0.7)'
-        }
-      }}
-    >
-      {/* Mini 3D preview canvas */}
-      <div
-        style={{
-          width: 60,
-          height: 60,
-          borderRadius: 12,
-          background: isSelected ? 'rgba(255,255,255,0.3)' : 'rgba(221,226,224,0.3)',
-          overflow: 'hidden',
-        }}
-      >
-        <Canvas camera={{ position: [0, 0.4, 1.8], fov: 45 }}>
-          <ambientLight intensity={0.7} />
-          <directionalLight position={[2, 3, 2]} intensity={0.6} />
-          <Suspense fallback={null}>
-            <CharacterPreview glbPath={character.glbPath} />
-          </Suspense>
-        </Canvas>
-      </div>
-      <span
-        style={{
-          fontFamily: 'Nunito, sans-serif',
-          fontWeight: 800,
-          fontSize: 11,
-          color: isSelected ? '#fff' : '#48545A',
-        }}
-      >
-        {character.name}
-      </span>
-    </button>
+    </MenuPanel>
   )
 }

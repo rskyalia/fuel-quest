@@ -31,18 +31,19 @@ export default function AchievementToast() {
     }
   }, [achievement, dismissAchievement])
 
-  if (!achievement) return null
+  const inMenu = useGameStore(s => s.gameState === 'MAIN_MENU')
+  if (!achievement || inMenu) return null
 
   const Icon = (ICON_MAP[achievement.icon] ?? Award) as LIcon
 
   return (
-    <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 animate-scaleIn pointer-events-none">
+    <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 fq-achievement animate-scaleIn pointer-events-none">
       <div
         style={{
           background: 'rgba(255,255,255,0.97)',
           border: '1.5px solid rgba(246,217,130,0.6)',
           borderRadius: 14,
-          padding: '10px 16px',
+          padding: '6px 12px',
           display: 'flex',
           alignItems: 'center',
           gap: 10,
@@ -66,7 +67,7 @@ export default function AchievementToast() {
         <div>
           <p style={{ fontSize: 10, fontWeight: 900, color: '#C4932A' }}>Pencapaian Terbuka!</p>
           <p style={{ fontSize: 13, fontWeight: 900, color: '#48545A' }}>{achievement.name}</p>
-          <p style={{ fontSize: 10, color: '#7A9099' }}>{achievement.description}</p>
+
         </div>
         <Award size={16} color="#F6D982" strokeWidth={2} />
       </div>

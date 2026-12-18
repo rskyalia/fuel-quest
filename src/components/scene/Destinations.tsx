@@ -1,9 +1,10 @@
+import { LANDMARK_SCALE } from '../../data/cityLayout'
 import React, { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { useGameStore } from '../../store/gameStore'
-import { DESTINATIONS } from '../../data/missions'
+import { DESTINATIONS, missionForDestination } from '../../data/missions'
 
 function WindowUnit({
   position,
@@ -369,23 +370,24 @@ function DestinationMarker({
 
 export default function Destinations() {
   const missions = useGameStore((s) => s.missions)
-  const getMissionForDest = (destId: string) => missions.find((m) => m.destinationId === destId)
+  const inMenu = useGameStore(s => s.gameState === 'MAIN_MENU')
+  const getMissionForDest = (destId: string) => missionForDestination(missions, destId)
 
   return (
     <group>
-      <group position={[DESTINATIONS[0].position.x, 0, DESTINATIONS[0].position.z]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[DESTINATIONS[0].position.x, 0, DESTINATIONS[0].position.z]}>
         <SchoolBuilding />
       </group>
 
-      <group position={[DESTINATIONS[1].position.x, 0, DESTINATIONS[1].position.z]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[DESTINATIONS[1].position.x, 0, DESTINATIONS[1].position.z]}>
         <LibraryBuilding />
       </group>
 
-      <group position={[DESTINATIONS[2].position.x, 0, DESTINATIONS[2].position.z]}>
+      <group scale={[LANDMARK_SCALE, 0.85, LANDMARK_SCALE]} position={[DESTINATIONS[2].position.x, 0, DESTINATIONS[2].position.z]}>
         <ScienceCenter />
       </group>
 
-      {DESTINATIONS.map((dest) => {
+      {!inMenu && DESTINATIONS.map((dest) => {
         const mission = getMissionForDest(dest.id)
         return (
           <DestinationMarker

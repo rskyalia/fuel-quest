@@ -3,9 +3,10 @@ import * as THREE from 'three'
 // ─── Expanded 13×13 road grid coordinates ─────────────────────────────────────
 export const ROAD_LINES = [-84, -70, -56, -42, -28, -14, 0, 14, 28, 42, 56, 70, 84] as const
 export const BLOCK_SIZE = 14
-export const ROAD_WIDTH = 7.0
-export const ROAD_HALF_WIDTH = 3.5
-export const LANE_OFFSET = 1.5
+export const ROAD_WIDTH = 8.2
+export const ROAD_HALF_WIDTH = ROAD_WIDTH / 2
+export const LANE_OFFSET = ROAD_WIDTH / 4
+export const CROSSING_OFFSET = ROAD_HALF_WIDTH + 0.65
 
 /** Map outer driving boundary & shared minimap half-extent */
 export const MAP_BOUND = 88.5
@@ -75,106 +76,55 @@ function sampleCubic(
   return curve.getSpacedPoints(segments)
 }
 
-function sampleCatmull(pts: THREE.Vector3[], segments = 32): THREE.Vector3[] {
-  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5)
-  return curve.getSpacedPoints(segments)
-}
-
 function v3(x: number, z: number): THREE.Vector3 {
   return new THREE.Vector3(x, 0.1, z)
 }
 
-// ─── Curved Roads, S-Curves & Smooth U-Turns ─────────────────────────────────
+// A straight throat at both ends keeps curbs tangent and outside the crossing street.
+function bend(id: string, fromId: string, toId: string, x: number, z: number, endX: number, endZ: number, horizontal = false): CurvedRoadSpec {
+  const dx = Math.sign(endX - x)
+  const dz = Math.sign(endZ - z)
+  const lead = ROAD_HALF_WIDTH
+  const control = (BLOCK_SIZE - lead) * 0.55228475
+  const along = (d: number) => horizontal ? v3(x + dx * d, z) : v3(x, z + dz * d)
+  const back = (d: number) => horizontal ? v3(endX, endZ - dz * d) : v3(endX - dx * d, endZ)
+  return {
+    id, fromId, toId, kind: 'corner',
+    points: [along(0), ...sampleCubic(along(lead), along(lead + control), back(lead + control), back(lead)), back(0)],
+  }
+}
+
+function avenue(startX: number, sign: number): THREE.Vector3[] {
+  const p = (x: number, z: number) => v3(startX + sign * (x - 14), sign * z)
+  return [
+    p(14,-28),
+    ...sampleCubic(p(14,-28 - ROAD_HALF_WIDTH), p(14,-41), p(28,-43), p(28,-56 + ROAD_HALF_WIDTH), 48),
+    p(28,-56),
+  ]
+}
+
+function crescent(east: boolean): THREE.Vector3[] {
+  const p = (x: number, z: number) => east ? v3(z, x) : v3(x, z)
+  const points = [p(-14,70)]
+  for (let i = 0; i <= 64; i++) {
+    const a = i * Math.PI / 64
+    points.push(p(-14 * Math.cos(a), 70 + ROAD_HALF_WIDTH + (BLOCK_SIZE - ROAD_HALF_WIDTH) * Math.sin(a)))
+  }
+  points.push(p(14,70))
+  return points
+}
+
 export const CURVED_ROADS: CurvedRoadSpec[] = [
-  // 4 Grand Outer Corner Curves (R = 14)
-  {
-    id: 'corner-nw',
-    fromId: nid(0, 1),
-    toId: nid(1, 0),
-    kind: 'corner',
-    points: sampleCubic(v3(-84, -70), v3(-84, -78), v3(-78, -84), v3(-70, -84), 20),
-  },
-  {
-    id: 'corner-ne',
-    fromId: nid(11, 0),
-    toId: nid(12, 1),
-    kind: 'corner',
-    points: sampleCubic(v3(70, -84), v3(78, -84), v3(84, -78), v3(84, -70), 20),
-  },
-  {
-    id: 'corner-sw',
-    fromId: nid(0, 11),
-    toId: nid(1, 12),
-    kind: 'corner',
-    points: sampleCubic(v3(-84, 70), v3(-84, 78), v3(-78, 84), v3(-70, 84), 20),
-  },
-  {
-    id: 'corner-se',
-    fromId: nid(11, 12),
-    toId: nid(12, 11),
-    kind: 'corner',
-    points: sampleCubic(v3(70, 84), v3(78, 84), v3(84, 78), v3(84, 70), 20),
-  },
-
-  // 2 Inner Curved Avenues
-  {
-    id: 'curve-nw-park',
-    fromId: nid(3, 1),
-    toId: nid(4, 2),
-    kind: 'corner',
-    points: sampleCubic(v3(-42, -70), v3(-34, -70), v3(-28, -64), v3(-28, -56), 20),
-  },
-  {
-    id: 'curve-se-res',
-    fromId: nid(8, 9),
-    toId: nid(9, 10),
-    kind: 'corner',
-    points: sampleCubic(v3(28, 42), v3(28, 50), v3(34, 56), v3(42, 56), 20),
-  },
-
-  // 2 Sweeping S-Curves (gentle radius ~16 >> ROAD_HALF_WIDTH + sidewalk, tangent at both ends)
-  {
-    id: 'scurve-ne',
-    fromId: nid(7, 4), // (14, -28)
-    toId: nid(8, 2),   // (28, -56)
-    kind: 'scurve',
-    points: sampleCatmull(
-      [v3(14, -28), v3(14.5, -36), v3(21, -42), v3(27.5, -48), v3(28, -56)],
-      36
-    ),
-  },
-  {
-    id: 'scurve-sw',
-    fromId: nid(2, 8), // (-56, 28)
-    toId: nid(1, 10),  // (-70, 56)
-    kind: 'scurve',
-    points: sampleCatmull(
-      [v3(-56, 28), v3(-56.5, 36), v3(-63, 42), v3(-69.5, 48), v3(-70, 56)],
-      36
-    ),
-  },
-
-  // 2 Smooth U-Turn Crescent Loops
-  {
-    id: 'uturn-south',
-    fromId: nid(5, 11), // (-14, 70)
-    toId: nid(7, 11),   // (14, 70)
-    kind: 'uturn',
-    points: sampleCatmull(
-      [v3(-14, 70), v3(-14, 77.5), v3(-9, 83.2), v3(0, 84.5), v3(9, 83.2), v3(14, 77.5), v3(14, 70)],
-      36
-    ),
-  },
-  {
-    id: 'uturn-east',
-    fromId: nid(11, 5), // (70, -14)
-    toId: nid(11, 7),   // (70, 14)
-    kind: 'uturn',
-    points: sampleCatmull(
-      [v3(70, -14), v3(77.5, -14), v3(83.2, -9), v3(84.5, 0), v3(83.2, 9), v3(77.5, 14), v3(70, 14)],
-      36
-    ),
-  },
+  bend('corner-nw', nid(0,1), nid(1,0), -84,-70,-70,-84),
+  bend('corner-ne', nid(11,0), nid(12,1), 70,-84,84,-70,true),
+  bend('corner-sw', nid(0,11), nid(1,12), -84,70,-70,84),
+  bend('corner-se', nid(11,12), nid(12,11), 70,84,84,70,true),
+  bend('curve-nw-park', nid(3,1), nid(4,2), -42,-70,-28,-56,true),
+  bend('curve-se-res', nid(8,9), nid(9,10), 28,42,42,56),
+  { id: 'scurve-ne', fromId: nid(7,4), toId: nid(8,2), kind: 'scurve', points: avenue(14, 1) },
+  { id: 'scurve-sw', fromId: nid(2,8), toId: nid(1,10), kind: 'scurve', points: avenue(-56, -1) },
+  { id: 'uturn-south', fromId: nid(5,11), toId: nid(7,11), kind: 'uturn', points: crescent(false) },
+  { id: 'uturn-east', fromId: nid(11,5), toId: nid(11,7), kind: 'uturn', points: crescent(true) },
 ]
 
 // Grid straight edges replaced by the curves / S-curves / U-turns above
@@ -490,57 +440,51 @@ function buildRoundaboutArc(
   return pts
 }
 
-/** Returns smooth polyline waypoints for a single graph step `fromId -> toId` (for NPCs). */
-export function getSegmentWaypoints(
-  fromId: string,
-  toId: string,
-  prevId?: string
-): THREE.Vector3[] {
-  const curvePts = CURVE_EDGE_MAP.get(`${fromId}->${toId}`)
-  if (curvePts) {
-    // Sample every ~4 units for smooth lane steering
-    const sampled: THREE.Vector3[] = []
-    const step = Math.max(1, Math.floor(curvePts.length / 6))
-    for (let i = step; i < curvePts.length; i += step) {
-      sampled.push(curvePts[i].clone())
-    }
-    const last = curvePts[curvePts.length - 1]
-    if (sampled.length === 0 || sampled[sampled.length - 1].distanceTo(last) > 0.2) {
-      sampled.push(last.clone())
-    }
-    return sampled
+// The first and last samples are on the junction boundaries. Adjacent
+// lanes are joined by a tangent turn, without steering through the center.
+export function lanePoints(fromId: string, toId: string): THREE.Vector3[] {
+  const from = ROAD_NODES.get(fromId)!.pos
+  const to = ROAD_NODES.get(toId)!.pos
+  const curve = CURVE_EDGE_MAP.get(fromId + '->' + toId)
+  if (curve) {
+    return curve.slice(1, -1).map((p, i) => {
+      const tangent = curve[i + 2].clone().sub(curve[i]).normalize()
+      return v3(p.x - tangent.z * LANE_OFFSET, p.z + tangent.x * LANE_OFFSET)
+    })
   }
+  const dir = to.clone().sub(from).normalize()
+  const shift = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(LANE_OFFSET)
+  const trim = (id: string) => ROUNDABOUT_BY_NODE.has(id) ? 8.3 : ROAD_HALF_WIDTH
+  return [
+    from.clone().add(shift).addScaledVector(dir, trim(fromId)),
+    to.clone().add(shift).addScaledVector(dir, -trim(toId)),
+  ]
+}
 
-  const fromNode = ROAD_NODES.get(fromId)
-  const toNode = ROAD_NODES.get(toId)
-  if (!fromNode || !toNode) return []
-
-  // If entering/exiting a roundabout node from prevId -> fromId -> toId
-  const rb = ROUNDABOUT_BY_NODE.get(fromId)
-  if (rb && prevId && prevId !== fromId) {
-    const prevNode = ROAD_NODES.get(prevId)
-    if (prevNode) {
-      const arc = buildRoundaboutArc(rb, prevNode.pos, toNode.pos, true)
-      return [...arc, toNode.pos.clone()]
+export function junctionPoints(prev: string, current: string, next: string): THREE.Vector3[] {
+  const incoming = lanePoints(prev, current)
+  const outgoing = lanePoints(current, next)
+  const start = incoming.at(-1)!
+  const end = outgoing[0]
+  const a = start.clone().sub(incoming.at(-2)!).normalize()
+  const b = outgoing[1].clone().sub(end).normalize()
+  const rb = ROUNDABOUT_BY_NODE.get(current)
+  if (rb) {
+    const angle = (id: string) => {
+      const p = ROAD_NODES.get(id)!.pos
+      return Math.atan2(rb.z - p.z, p.x - rb.x)
     }
+    const entry = angle(prev) + 0.63
+    let exit = angle(next) - 0.63
+    while (exit <= entry) exit += 2 * Math.PI
+    const ring = (t: number) => v3(rb.x + rb.midRadius * Math.cos(t), rb.z - rb.midRadius * Math.sin(t))
+    const tangent = (t: number) => new THREE.Vector3(-Math.sin(t), 0, -Math.cos(t))
+    const points = sampleCubic(start, start.clone().addScaledVector(a, 1.7), ring(entry).addScaledVector(tangent(entry), -1.4), ring(entry), 8)
+    for (let t = entry + 0.12; t < exit - 0.04; t += 0.12) points.push(ring(t))
+    return points.concat(sampleCubic(ring(exit), ring(exit).addScaledVector(tangent(exit), 1.4), end.clone().addScaledVector(b, -1.7), end, 8))
   }
-
-  // Approach edge toward a roundabout stops at the ring entry point so NPC smoothly enters ring
-  const rbTarget = ROUNDABOUT_BY_NODE.get(toId)
-  if (rbTarget) {
-    const dx = fromNode.pos.x - rbTarget.x
-    const dz = fromNode.pos.z - rbTarget.z
-    const len = Math.hypot(dx, dz) || 1
-    return [
-      new THREE.Vector3(
-        rbTarget.x + (dx / len) * rbTarget.midRadius,
-        0.1,
-        rbTarget.z + (dz / len) * rbTarget.midRadius
-      ),
-    ]
-  }
-
-  return [toNode.pos.clone()]
+  const reach = a.dot(b) < -0.9 ? 3.2 : start.distanceTo(end) * 0.39
+  return sampleCubic(start, start.clone().addScaledVector(a, reach), end.clone().addScaledVector(b, -reach), end, 12)
 }
 
 function edgeTravelCost(aId: string, bId: string): number {
@@ -562,7 +506,7 @@ function heuristic(a: RoadNode, b: RoadNode) {
 }
 
 /** Finds optimal node sequence using A* over the hybrid straight+curved graph. */
-export function findNodePath(startId: string, goalId: string): string[] {
+export function findNodePath(startId: string, goalId: string, blocked?: ReadonlySet<string>): string[] {
   const start = ROAD_NODES.get(startId)
   const goal = ROAD_NODES.get(goalId)
   if (!start || !goal) return []
@@ -602,6 +546,7 @@ export function findNodePath(startId: string, goalId: string): string[] {
     openSet.delete(current)
     const cur = ROAD_NODES.get(current)!
     for (const nid of cur.neighbors) {
+      if (blocked?.has(current + '->' + nid)) continue
       const nb = ROAD_NODES.get(nid)!
       const g = (gScore.get(current) ?? Infinity) + edgeTravelCost(current, nid)
       if (g < (gScore.get(nid) ?? Infinity)) {
@@ -619,8 +564,8 @@ export function findNodePath(startId: string, goalId: string): string[] {
  * Finds the full smooth 3D path from startId to goalId, expanding curved roads,
  * S-curves, U-turns, and roundabout arcs cleanly.
  */
-export function findPath(startId: string, goalId: string): THREE.Vector3[] {
-  const nodeIds = findNodePath(startId, goalId)
+export function findPath(startId: string, goalId: string, blocked?: ReadonlySet<string>): THREE.Vector3[] {
+  const nodeIds = findNodePath(startId, goalId, blocked)
   if (nodeIds.length === 0) return []
   if (nodeIds.length === 1) return [ROAD_NODES.get(nodeIds[0])!.pos.clone()]
 
@@ -675,23 +620,6 @@ export function getNearestNodeId(pos: THREE.Vector3): string {
     }
   })
   return nearest
-}
-
-/**
- * Right-hand lane waypoint offset for a directed segment from -> to.
- */
-export function getRightLanePoint(
-  from: THREE.Vector3,
-  to: THREE.Vector3,
-  offset = LANE_OFFSET
-): { x: number; z: number } {
-  const dx = to.x - from.x
-  const dz = to.z - from.z
-  const len = Math.hypot(dx, dz) || 1
-  return {
-    x: to.x + (-dz / len) * offset,
-    z: to.z + (dx / len) * offset,
-  }
 }
 
 /** Vehicle spawn — center avenue, facing north (-Z) or south (+Z) along road 0 */

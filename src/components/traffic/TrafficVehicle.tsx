@@ -1,14 +1,14 @@
-import React from 'react'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import * as THREE from 'three'
 import type { NPCVehicleType } from '../../types'
 
+const shellGeo = new RoundedBoxGeometry(1, 1, 1, 2, 0.12)
 const boxGeo = new THREE.BoxGeometry(1, 1, 1)
 const wheelGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.18, 10)
 const glassMat = new THREE.MeshStandardMaterial({
-  color: '#B9D6D9',
+  color: '#27435D',
   roughness: 0.1,
-  transparent: true,
-  opacity: 0.82,
+  metalness: 0.25,
 })
 const trimMat = new THREE.MeshStandardMaterial({ color: '#DDE2E0', roughness: 0.6 })
 const wheelMat = new THREE.MeshStandardMaterial({ color: '#2E3A3F', roughness: 0.9 })
@@ -62,7 +62,7 @@ export default function TrafficVehicle({ type, color, groupRef }: TrafficVehicle
       <mesh
         position={[0, 0.24 + bodyH / 2, 0]}
         scale={[bodyW, bodyH, bodyLen]}
-        geometry={boxGeo}
+        geometry={shellGeo}
         material={bodyMat}
         castShadow
       />
@@ -71,7 +71,7 @@ export default function TrafficVehicle({ type, color, groupRef }: TrafficVehicle
       <mesh
         position={[0, 0.24 + bodyH + cabinH / 2 - 0.04, cabinZ]}
         scale={[bodyW * 0.88, cabinH, cabinLen]}
-        geometry={boxGeo}
+        geometry={shellGeo}
         material={bodyMat}
         castShadow
       />
@@ -106,6 +106,19 @@ export default function TrafficVehicle({ type, color, groupRef }: TrafficVehicle
         material={glassMat}
       />
 
+      {[-1, 1].map(side => (
+        <group key={side}>
+          {(isBus ? [-1, -0.5, 0, 0.5, 1] : [0]).map(t => (
+            <mesh key={t} geometry={boxGeo} material={bodyMat}
+              position={[side * bodyW * 0.45, 0.24 + bodyH + cabinH * 0.45, cabinZ + t * cabinLen * 0.31]}
+              scale={[0.065, cabinH * 0.7, 0.085]} />
+          ))}
+          <mesh geometry={shellGeo} material={wheelMat}
+            position={[side * bodyW * 0.52, bodyH + 0.31, cabinZ + cabinLen * 0.35]} scale={[0.22, 0.12, 0.13]} />
+        </group>
+      ))}
+      <mesh geometry={boxGeo} material={wheelMat} position={[0, 0.41, bodyLen / 2]} scale={[0.58, 0.18, 0.04]} />
+      <mesh geometry={boxGeo} material={trimMat} position={[0, 0.41, -bodyLen / 2]} scale={[0.4, 0.14, 0.04]} />
       {/* Taxi roof sign */}
       {isTaxi && (
         <mesh

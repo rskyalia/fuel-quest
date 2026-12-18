@@ -79,6 +79,7 @@ export interface BuildingSpec {
 }
 
 // Landmark footprints (for collision + camera occlusion avoidance)
+export const LANDMARK_SCALE = 0.54
 const LANDMARK_COLLIDERS: BuildingCollider[] = [
   // Destinations
   { id: 'school', x: -35, z: -35, halfW: 3.6, halfD: 3.0, height: 5.0 },
@@ -96,7 +97,7 @@ const LANDMARK_COLLIDERS: BuildingCollider[] = [
   ...GAS_STATIONS.map((gs) => ({
     id: `${gs.id}-office`,
     x: gs.position.x,
-    z: gs.position.z + 3.8,
+    z: gs.position.z + 3.6 * LANDMARK_SCALE,
     halfW: 3.0,
     halfD: 1.3,
     height: 3.1,
@@ -135,13 +136,13 @@ const PALETTE_BY_DISTRICT: Record<DistrictInfo['id'], string[]> = {
   gas_station: ['#F0CB6E', '#E47E78'],
 }
 
-const BODY_TINTS = ['#FAFBF9', '#F5F7F6', '#FFFDF8', '#F4F7FA']
+const BODY_TINTS = ['#FFF2D5', '#E3F2F1', '#FFDBC1', '#D7E5F4']
 const GABLE_ROOF_COLORS = ['#DC7E74', '#6E9DBB', '#7BB397', '#DFB662']
 
 // Deterministic hash so city layout never shifts between renders
 function blockHash(bx: number, bz: number): number {
   const n = Math.imul(bx + 131, 73856093) ^ Math.imul(bz + 257, 19349663)
-  return Math.abs(n)
+  return Math.abs(n ^ (n >>> 13))
 }
 
 function buildingClearsRoads(cx: number, cz: number, hw: number, hd: number): boolean {
@@ -207,8 +208,8 @@ export const PROCEDURAL_BUILDINGS: BuildingSpec[] = (() => {
         roofStyle = opts[(h >> 2) % opts.length]
       }
 
-      const w = 3.8 + ((h >> 3) % 3) * 0.45 // 3.8 .. 4.7 (fits cleanly with 7.0m roads)
-      const d = 3.7 + ((h >> 5) % 3) * 0.4  // 3.7 .. 4.5
+      const w = 3.4 + ((h >> 3) % 3) * 0.24
+      const d = 3.3 + ((h >> 5) % 3) * 0.24
       const rot = ((h >> 7) % 4) * (Math.PI / 2)
       const rotated = Math.round(Math.abs(Math.sin(rot))) === 1
       const hw = (rotated ? d : w) / 2
@@ -256,7 +257,7 @@ export const PROCEDURAL_BUILDINGS: BuildingSpec[] = (() => {
 })()
 
 export const BUILDING_COLLIDERS: BuildingCollider[] = [
-  ...LANDMARK_COLLIDERS,
+  ...LANDMARK_COLLIDERS.map(b => ({ ...b, halfW: b.halfW * LANDMARK_SCALE, halfD: b.halfD * LANDMARK_SCALE })),
   ...PROCEDURAL_BUILDINGS.map((b) => {
     const rotated = Math.round(Math.abs(Math.sin(b.rotation))) === 1
     return {
@@ -276,7 +277,7 @@ export function isDrivableSurface(x: number, z: number): boolean {
   for (let i = 0; i < GAS_STATIONS.length; i++) {
     const gs = GAS_STATIONS[i].position
     // Allow driving onto the front pad of each SPBU (canopy area)
-    if (Math.abs(x - gs.x) <= 5.2 && z >= gs.z - 5.2 && z <= gs.z + 2.4) {
+    if (Math.abs(x - gs.x) <= 3 && z >= gs.z - 3 && z <= gs.z + 1.3) {
       return true
     }
   }

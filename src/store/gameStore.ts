@@ -7,8 +7,8 @@ import type {
   Mission,
   FeedbackNotification,
 } from '../types'
-import { INITIAL_MISSIONS } from '../data/missions'
-import { pickNextQuestion, questionRepository } from '../systems/questionStorage'
+import { createMissions } from '../data/missions'
+import { pickNextQuestion, questionRepository, selectQuestionPool } from '../systems/questionStorage'
 import { resetVehicleRuntimeState } from '../systems/vehicleState'
 import { saveAttempt } from '../systems/learningAnalytics'
 
@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   graphicsQuality: 'medium',
   cameraFov: 60,
   cameraMode: 'high-chase',
-  trafficDensity: 'low',
+  trafficDensity: 'medium',
   questionSource: 'both',
   selectedCharacter: 'male-a',
   weatherType: 'clear',
@@ -136,7 +136,7 @@ interface GameStore {
   dismissAchievement: () => void
   pushNotification: (text: string, tone?: FeedbackNotification['tone']) => void
   dismissNotification: (id: number) => void
-  
+
   // Nitro actions
   activateNitro: () => boolean
   updateNitro: (dt: number) => void
@@ -157,7 +157,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     currentMissionIndex: 0,
   },
   settings: loadSavedSettings(),
-  missions: INITIAL_MISSIONS.map((m) => ({ ...m })),
+  missions: [],
   cameraResetTick: 0,
 
   currentQuestion: null,
@@ -196,7 +196,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         completedMissions: [],
         currentMissionIndex: 0,
       },
-      missions: INITIAL_MISSIONS.map((m) => ({ ...m })),
+      missions: createMissions(selectQuestionPool(s.settings.questionSource, s.customQuestions)),
       currentQuestion: null,
       answerResult: null,
       lastQuestionIds: [],
@@ -264,8 +264,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   openDestinationQuiz: () => {
-    const { lastQuestionIds, settings, customQuestions } = get()
-    const question = pickNextQuestion(settings.questionSource, customQuestions, lastQuestionIds)
+    const { lastQuestionIds, missions, progress, gameState } = get()
+    if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return
+    const mission = missions[progress.currentMissionIndex]
+    if (!mission?.active) return
+    const question = mission.question
     set({
       gameState: 'QUIZ',
       currentQuestion: question,
@@ -286,7 +289,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     if (answerIndex === currentQuestion.correctAnswer) {
       const newConsec = consecutiveCorrect + 1
-      const newRefuel = refuelCount + 1
+      const newRefuel = refuelCount + (quizContext === 'gas_station' ? 1 : 0)
 
       const achievements = [...get().progress.achievements]
       let toast: string | null = null
@@ -356,42 +359,18 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   confirmAnswerOutcome: () => {
-    const { answerResult, wrongAttempts, quizContext } = get()
-    
+    const { answerResult, quizContext } = get()
+
     if (answerResult === 'correct') {
       if (quizContext === 'gas_station') {
         // Gas station quiz: refuel and continue
         set({ gameState: 'REFUELING', currentQuestion: null, answerResult: null, wrongAttempts: 0, quizContext: null, quizOpenTime: null })
       } else if (quizContext === 'destination') {
         // Destination quiz: complete mission and continue
-        set({ currentQuestion: null, answerResult: null, wrongAttempts: 0, quizContext: null, quizOpenTime: null })
         get().completeMission()
-        // Reset destination quiz flag in vehicle state so next mission can trigger quiz
-        // This is handled through the runId increment in completeMission flow
       }
     } else if (answerResult === 'incorrect') {
-      if (wrongAttempts >= Number.MAX_SAFE_INTEGER) {
-        // Failed twice: restart from checkpoint
-        set({
-          gameState: 'BREAKDOWN',
-          breakdownReason: 'wrong_answer',
-          currentQuestion: null,
-          answerResult: null,
-          wrongAttempts: 0,
-          quizContext: null,
-          quizOpenTime: null,
-        })
-      } else {
-        // Give one more chance: load new question
-        const { lastQuestionIds, settings, customQuestions } = get()
-        const question = pickNextQuestion(settings.questionSource, customQuestions, lastQuestionIds)
-        set({
-          currentQuestion: question,
-          answerResult: null,
-          lastQuestionIds: [...lastQuestionIds, question.id].slice(-6),
-          quizOpenTime: Date.now(),
-        })
-      }
+      set({ answerResult: null, quizOpenTime: Date.now() })
     }
   },
 
@@ -413,11 +392,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
   triggerCrash: (posX?: number, posZ?: number) => {
     const { gameState, fuel, maxFuel } = get()
     if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return
-    
+
     // Reduce fuel by 10%
     const fuelLoss = maxFuel * 0
     const newFuel = Math.max(0, fuel - fuelLoss)
-    
+
     set({
       gameState: 'BREAKDOWN',
       breakdownReason: 'collision',
@@ -442,12 +421,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // ── Mission ───────────────────────────────────────────────────────────────
   completeMission: () => {
-    const { missions, progress } = get()
+    const { missions, progress, gameState, answerResult, quizContext } = get()
+    const solved = gameState === 'QUIZ' && quizContext === 'destination' && answerResult === 'correct'
+    if (!solved && gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return
     const activeMission = missions.find((m) => m.active && !m.completed)
     if (!activeMission) return
 
     const updatedMissions = missions.map((m) =>
-      m.id === activeMission.id ? { ...m, completed: true, active: false } : { ...m }
+      m.id === activeMission.id ? { ...m, completed: true, active: false } : m
     )
 
     const idx = missions.indexOf(activeMission)
@@ -477,6 +458,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     set({
       missions: updatedMissions,
+      currentQuestion: null, answerResult: null, wrongAttempts: 0, quizContext: null, quizOpenTime: null,
       gameState: 'MISSION_COMPLETE',
       showAchievement: toast,
       progress: {
@@ -518,12 +500,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   dismissAchievement: () => set({ showAchievement: null }),
 
   pushNotification: (text, tone = 'info') =>
-    set((state) => {
-      const id = nextNotificationId++
-      return {
-        notifications: [...state.notifications.slice(-2), { id, text, tone }],
-      }
-    }),
+    set({ notifications: [{ id: nextNotificationId++, text, tone }] }),
 
   dismissNotification: (id) =>
     set((state) => ({
@@ -535,7 +512,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { nitroEnergy, nitroActive, nitroCooldown, gameState } = get()
     if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') return false
     if (nitroActive || nitroCooldown > 0 || nitroEnergy < 30) return false
-    
+
     set({ nitroActive: true })
     return true
   },

@@ -56,10 +56,11 @@ export default function MissionComplete() {
   const addCoins = useGameStore((s) => s.addCoins)
   const progress = useGameStore((s) => s.progress)
 
+  const runId = useGameStore(s => s.runId)
   const rewardedMissionIdRef = useRef<string | null>(null)
   const [showStars, setShowStars] = useState(false)
 
-  const lastCompleted = missions.slice().reverse().find((m) => m.completed)
+  const lastCompleted = missions[progress.completedMissions.length - 1]
   const destination = lastCompleted
     ? DESTINATIONS.find((d) => d.id === lastCompleted.destinationId)
     : null
@@ -67,15 +68,15 @@ export default function MissionComplete() {
 
   useEffect(() => {
     if (gameState !== 'MISSION_COMPLETE' || !lastCompleted || !destination) return
-    if (rewardedMissionIdRef.current !== lastCompleted.id) {
-      rewardedMissionIdRef.current = lastCompleted.id
+    if (rewardedMissionIdRef.current !== runId + lastCompleted.id) {
+      rewardedMissionIdRef.current = runId + lastCompleted.id
       addXP(destination.xpReward)
       addCoins(destination.coinReward)
       sfx.arrive()
     }
     const timer = window.setTimeout(() => setShowStars(true), 350)
     return () => clearTimeout(timer)
-  }, [gameState, lastCompleted, destination, addXP, addCoins])
+  }, [runId, gameState, lastCompleted, destination, addXP, addCoins])
 
   if (gameState !== 'MISSION_COMPLETE') return null
 
@@ -130,7 +131,7 @@ export default function MissionComplete() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 4 }}>
                 <MapPin size={13} color="#E88C87" strokeWidth={2.5} />
                 <p style={{ fontSize: 13, fontWeight: 700, color: '#7A9099' }}>
-                  Tiba di {destination.name}
+                  {progress.completedMissions.length} / {missions.length} misi · Tiba di {destination.name}
                 </p>
               </div>
             )}

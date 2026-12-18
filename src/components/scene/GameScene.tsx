@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import CityGround from './CityGround'
 import GasStation from './GasStation'
@@ -27,6 +27,16 @@ function LoadingPlaceholder() {
       <meshBasicMaterial color="#A8CDBB" />
     </mesh>
   )
+}
+
+function MenuCamera() {
+  const still = React.useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+  useFrame(({ camera, clock, size }) => {
+    const a = still || size.width < size.height ? 0 : Math.sin(clock.elapsedTime * 0.065) * 0.14
+    camera.position.set(-11 + 37 * Math.sin(0.56 + a), 18, -23 + 37 * Math.cos(0.56 + a))
+    camera.lookAt(-11, 5.6, -23)
+  })
+  return null
 }
 
 export default function GameScene() {
@@ -67,6 +77,8 @@ export default function GameScene() {
       <Suspense fallback={<LoadingPlaceholder />}>
         <CityGround />
         <TrafficLights />
+        <TrafficManager />
+        {gameState === 'MAIN_MENU' && <MenuCamera />}
         <GasStation />
         <Destinations />
         <BuildingLabels />
@@ -76,7 +88,6 @@ export default function GameScene() {
         {gameState !== 'MAIN_MENU' && (
           <>
             <PlayerCar />
-            <TrafficManager />
             <NavigationArrows />
             <DirectionArrow />
             <ThirdPersonCamera />

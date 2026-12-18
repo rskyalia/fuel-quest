@@ -11,21 +11,25 @@ import { carPositionRef, npcVehiclesRef } from '../../systems/vehicleState'
 import { getBlockedTrafficEdges } from '../../systems/obstacleSystem'
 import TrafficVehicle from './TrafficVehicle'
 
+const menuCenter = new THREE.Vector3(0, 0, -13)
+
 export default function TrafficManager() {
   const gameState = useGameStore((s) => s.gameState)
   const trafficDensity = useGameStore((s) => s.settings.trafficDensity)
   const runId = useGameStore((s) => s.runId)
 
+  const menu = gameState === 'MAIN_MENU'
   const targetCount = TRAFFIC_COUNTS[trafficDensity]
+  const focus = menu ? menuCenter : carPositionRef.current
   const groupRefs = useRef<(THREE.Group | null)[]>([])
 
   const blockedEdges = useMemo(() => getBlockedTrafficEdges(), [])
 
   const pool = useMemo(() => {
     // Re-seeded per runId; starting count uses MAX so pool slots remain stable
-    return createInitialTrafficPool(carPositionRef.current, targetCount, blockedEdges)
+    return createInitialTrafficPool(focus, targetCount, blockedEdges)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId])
+  }, [runId, menu])
 
   useEffect(() => {
     npcVehiclesRef.current = pool
@@ -35,7 +39,7 @@ export default function TrafficManager() {
   }, [pool])
 
   useFrame((_, delta) => {
-    if (gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') {
+    if (!menu && gameState !== 'PLAYING' && gameState !== 'APPROACHING_STATION') {
       // Freeze NPCs during pause/quiz/breakdown/modals, keep visible positions
       for (let i = 0; i < pool.length; i++) {
         const g = groupRefs.current[i]
@@ -44,7 +48,7 @@ export default function TrafficManager() {
       return
     }
 
-    stepTrafficPool(pool, targetCount, carPositionRef.current, delta, blockedEdges)
+    stepTrafficPool(pool, targetCount, focus, delta, blockedEdges)
 
     for (let i = 0; i < pool.length; i++) {
       const npc = pool[i]

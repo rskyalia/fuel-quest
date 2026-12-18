@@ -56,6 +56,7 @@ export interface Destination {
 }
 
 export interface Mission {
+  question: Question
   id: string
   destinationId: string
   title: string
@@ -155,7 +156,8 @@ export interface CrossingPedestrian {
   offset: number
   phase: number
   speed: number
-  coatColor: string
+  walking: boolean
+  direction: number
   x: number
   z: number
   rotation: number
